@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { speeds, type SessionCommand, type SessionState } from './simulation-protocol.ts';
+import { createAvatar, type IntentProvider } from './avatar.ts';
+import { speeds, type DashboardState, type SessionCommand, type SessionState } from './simulation-protocol.ts';
 import { createSession } from './simulation-session.ts';
 
 function sendJson(response: ServerResponse, status: number, body: unknown) {
@@ -14,7 +15,6 @@ function parseCommand(value: unknown): SessionCommand | undefined {
     case 'pause':
     case 'resume':
     case 'stop':
-    case 'launch-variant':
       return { type: value.type };
     case 'view-scenario':
       if ('scenario' in value && (value.scenario === 'reference' || value.scenario === 'variant')) {
@@ -28,27 +28,32 @@ function parseCommand(value: unknown): SessionCommand | undefined {
   }
 }
 
-async function readCommand(request: IncomingMessage): Promise<SessionCommand | undefined> {
+async function readJson(request: IncomingMessage): Promise<unknown> {
   let body = '';
   request.setEncoding('utf8');
   for await (const chunk of request) {
-    if (body.length <= 1_024) body += chunk.slice(0, 1_025 - body.length);
+    if (body.length <= 4_096) body += chunk.slice(0, 4_097 - body.length);
   }
-  if (body.length > 1_024) return;
+  if (body.length > 4_096) return;
   try {
-    return parseCommand(JSON.parse(body));
+    return JSON.parse(body);
   } catch {
     return;
   }
 }
 
-export function createSimulationServer() {
+export function createSimulationServer(classify?: IntentProvider) {
   const session = createSession();
+  const avatar = createAvatar(classify);
   const clients = new Set<ServerResponse>();
   let timer: ReturnType<typeof setInterval> | undefined;
 
-  function broadcast(state: SessionState) {
-    const message = `data: ${JSON.stringify(state)}\n\n`;
+  function dashboard(state = session.read()): DashboardState {
+    return { ...state, avatar: avatar.read(state) };
+  }
+
+  function broadcast(state = session.read()) {
+    const message = `data: ${JSON.stringify(dashboard(state))}\n\n`;
     for (const client of clients) {
       if (!client.writableNeedDrain) client.write(message);
     }
@@ -67,22 +72,18 @@ export function createSimulationServer() {
       'Cache-Control': 'no-cache, no-transform',
       'X-Accel-Buffering': 'no',
     });
-    response.write(`data: ${JSON.stringify(session.read())}\n\n`);
+    response.write(`data: ${JSON.stringify(dashboard())}\n\n`);
     clients.add(response);
     response.once('close', () => {
       clients.delete(response);
       stopStreamingIfEmpty();
     });
-    timer ??= setInterval(() => broadcast(session.read()), 250);
+    timer ??= setInterval(broadcast, 250);
     timer.unref();
   }
 
-  async function handleCommand(request: IncomingMessage, response: ServerResponse) {
-    if (request.headers['content-type']?.split(';')[0].trim() !== 'application/json') {
-      sendJson(response, 415, { error: 'Le format attendu est application/json.' });
-      return;
-    }
-    const command = await readCommand(request);
+  function handleCommand(body: unknown, response: ServerResponse) {
+    const command = parseCommand(body);
     if (!command) {
       sendJson(response, 400, { error: 'Commande invalide.' });
       return;
@@ -93,19 +94,56 @@ export function createSimulationServer() {
       return;
     }
     broadcast(state);
-    sendJson(response, 200, state);
+    sendJson(response, 200, dashboard(state));
+  }
+
+  async function handleChat(body: unknown, response: ServerResponse) {
+    const text = body && typeof body === 'object' && 'text' in body && typeof body.text === 'string'
+      ? body.text.trim() : '';
+    if (!text || text.length > 500) {
+      sendJson(response, 400, { error: 'Écris un message de 1 à 500 caractères.' });
+      return;
+    }
+    if (avatar.pending) {
+      sendJson(response, 409, { error: 'La mascotte prépare encore sa réponse.' });
+      return;
+    }
+    const state = session.read();
+    const reply = avatar.submit(text, state, (referenceRun: number): SessionState | undefined => {
+      const current = session.read();
+      if (current.scenario === 'reference' && current.run === referenceRun) {
+        return session.dispatch({ type: 'launch-variant' });
+      }
+    });
+    broadcast();
+    await reply;
+    const updated = session.read();
+    broadcast(updated);
+    sendJson(response, 200, dashboard(updated));
+  }
+
+  async function handlePost(request: IncomingMessage, response: ServerResponse, isChat: boolean) {
+    if (request.headers['content-type']?.split(';')[0].trim() !== 'application/json') {
+      sendJson(response, 415, { error: 'Le format attendu est application/json.' });
+      return;
+    }
+    try {
+      const body = await readJson(request);
+      if (isChat) await handleChat(body, response);
+      else handleCommand(body, response);
+    } catch {
+      if (!response.destroyed) sendJson(response, 500, { error: 'La demande a échoué.' });
+    }
   }
 
   return (request: IncomingMessage, response: ServerResponse, next: () => void) => {
     const path = request.url?.split('?')[0];
     if (path === '/api/simulation' && request.method === 'GET') {
-      sendJson(response, 200, session.read());
+      sendJson(response, 200, dashboard());
     } else if (path === '/api/simulation/events' && request.method === 'GET') {
       stream(response);
-    } else if (path === '/api/simulation/commands' && request.method === 'POST') {
-      void handleCommand(request, response).catch(() => {
-        if (!response.destroyed) sendJson(response, 500, { error: 'La commande a échoué.' });
-      });
+    } else if ((path === '/api/simulation/commands' || path === '/api/simulation/chat') && request.method === 'POST') {
+      void handlePost(request, response, path === '/api/simulation/chat');
     } else {
       next();
     }

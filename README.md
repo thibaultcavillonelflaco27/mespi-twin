@@ -2,7 +2,7 @@
 
 MESPI Twin est un projet académique de l’EPISEN (UPEC). Il simule les flux d’un service d’urgences hospitalières et s’appuie sur un avatar conversationnel pour expliquer les situations observées. La simulation utilise des patients synthétiques.
 
-**État du projet** — Le moteur, le plan animé et la comparaison de scénarios sont disponibles. L’intégration de l’avatar correspond à l’étape suivante.
+**État du projet** — Le moteur, le plan animé, la comparaison et la mascotte avec son chat écrit sont disponibles. La synthèse vocale correspond à l’étape suivante.
 
 ## Tester dans le navigateur
 
@@ -25,7 +25,7 @@ Le plan est schématique. Chaque box affiche un lit attribué par le moteur. Un 
 ## Tester la comparaison
 
 1. Sur une exécution de référence, choisis **×1920** et clique sur **Démarrer**. À cette vitesse, huit heures simulées prennent environ quinze secondes.
-2. Ouvre **Voir le comparatif**. Quand la référence atteint **16:00**, clique sur **Lancer la variante**. La variante repart à 08:00 avec les mêmes arrivées. Elle conserve tous les créneaux de référence et en ajoute un à mi-intervalle.
+2. Ouvre **Voir le comparatif**. Quand la référence atteint **16:00**, écris **« Propose une variante »**, puis **« Lance la variante »** dans le chat. La variante repart à 08:00 avec les mêmes arrivées. Elle conserve tous les créneaux de référence et en ajoute un à mi-intervalle.
 3. Quand la variante atteint à son tour **16:00**, vérifie les valeurs ci-dessous. Les deux bilans restent figés après 16:00. Les boutons **Référence** et **Variante** permettent d’afficher l’horloge et le plan de chaque exécution.
 
 | Indicateur à 16:00 | Référence | Variante |
@@ -33,6 +33,12 @@ Le plan est schématique. Chaque box affiche un lit attribué par le moteur. Un 
 | Attente cumulée avant consultation | 1 224 min | 1 min |
 | Temps cumulé en *boarding* | 2 256 min | 406 min |
 | Transferts effectués | 12 | 18 |
+
+## Tester la mascotte et le chat
+
+La mascotte fait coucou jusqu’à ton premier message. Fais-la glisser pour la placer sur l’écran, puis clique dessus pour ouvrir le fil. Démarre la simulation et demande **« Pourquoi la file s’allonge ? »** ou **« Combien de lits sont occupés ? »**. Les réponses et les annonces du chat comportent le scénario et l’heure simulée utilisés. La mascotte adopte une expression de vigilance à 75 % d’occupation et une expression de saturation à 100 %.
+
+Le mode local répond aux questions courantes sans clé, comme **« Combien de personnes patientent ? »** ou **« Quel est le délai avant de voir un médecin ? »**. Une relance comme **« Et maintenant ? »** reprend le dernier sujet reconnu dans l’exécution affichée. Pour reconnaître davantage de formulations, copie `.env.example` vers `.env.local`, configure `MESPI_MISTRAL_API_KEY`, puis redémarre le serveur. Seules les questions que le mode local ne reconnaît pas sont transmises à Mistral pour déterminer leur sujet. Les chiffres des réponses proviennent toujours du moteur.
 
 ## Vérifier le moteur en local
 

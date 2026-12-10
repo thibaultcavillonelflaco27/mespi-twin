@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDownRight, ArrowRight, ArrowUpRight, BedSingle, DoorOpen, Footprints, Hospital, Map as MapIcon, UserRound } from 'lucide-react';
 import type { BedPosition, PatientPosition, Severity } from '../simulation.ts';
 import type { PatientEvent, SessionState } from '../simulation-protocol.ts';
-import { formatTime } from './format-time.ts';
+import { formatTime } from '../simulation-time.ts';
 
 const severityLabels: Record<Severity, string> = { critical: 'Critique', urgent: 'Urgent', standard: 'Standard' };
 

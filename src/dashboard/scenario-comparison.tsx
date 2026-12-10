@@ -1,6 +1,6 @@
 import { ArrowDown, GitCompareArrows } from 'lucide-react';
 import type { ScenarioResult, SessionCommand, SessionState } from '../simulation-protocol.ts';
-import { formatTime } from './format-time.ts';
+import { formatTime } from '../simulation-time.ts';
 
 const numberFormat = new Intl.NumberFormat('fr-FR');
 
@@ -35,14 +35,14 @@ function MetricValue({ value, unit }: { value?: number; unit?: string }) {
   return <>{numberFormat.format(value)}{unit && <span className="comparison-unit"> {unit}</span>}</>;
 }
 
-export function ScenarioComparison({ state, disabled, send }: ScenarioControlsProps) {
+export function ScenarioComparison({ state, onOpenChat }: { state: SessionState; onOpenChat: () => void }) {
   const { comparison, baselineHour } = state;
   const { horizonMinute, transferInterval, hasVariant, reference, variant } = comparison;
   const endTime = formatTime(horizonMinute * 60, baselineHour);
   const completionMessage = variant ? `Les deux bilans sont disponibles à ${endTime}.`
     : hasVariant ? `Le bilan de la variante sera disponible à ${endTime}.`
-      : reference ? 'Le bilan de référence est prêt. Tu peux lancer la variante.'
-        : `Fais avancer la référence jusqu’à ${endTime} pour pouvoir lancer la variante.`;
+      : reference ? 'Le bilan de référence est prêt. Demande à la mascotte de proposer une variante.'
+        : `Tu pourras lancer la variante dans le chat quand la référence aura atteint ${endTime}.`;
 
   return (
     <section className="panel comparison-panel" id="comparaison" aria-labelledby="comparison-title">
@@ -51,8 +51,7 @@ export function ScenarioComparison({ state, disabled, send }: ScenarioControlsPr
           <div className="panel-heading"><GitCompareArrows size={20} aria-hidden="true" /><h2 id="comparison-title">Comparaison des scénarios</h2></div>
           <p>Bilans figés à {endTime}. Mêmes arrivées, mêmes lits et mêmes médecins.</p>
         </div>
-        {!hasVariant && <button className="button primary" type="button" disabled={disabled || !reference}
-          onClick={() => send({ type: 'launch-variant' })}>Lancer la variante</button>}
+        {!hasVariant && <button className="button primary" type="button" onClick={onOpenChat}>Parler à la mascotte</button>}
       </div>
       <p className="comparison-status" role="status">{completionMessage}</p>
       <table className="comparison-table" aria-label={`Indicateurs à ${endTime}`}>

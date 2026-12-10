@@ -33,3 +33,24 @@ export interface SessionState {
   activity: PatientEvent[];
   comparison: ComparisonState;
 }
+
+export type AvatarExpression = 'accueil' | 'calme' | 'observation' | 'parole' | 'vigilance' | 'saturation';
+
+export interface ChatMessage {
+  id: number;
+  role: 'user' | 'avatar';
+  text: string;
+  scenario: Scenario;
+  minute: number;
+  alert?: 75 | 100;
+}
+
+export interface AvatarState {
+  expression: AvatarExpression;
+  messages: ChatMessage[];
+  pending: boolean;
+}
+
+export interface DashboardState extends SessionState {
+  avatar: AvatarState;
+}

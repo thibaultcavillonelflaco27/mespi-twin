@@ -4,8 +4,9 @@ import {
   Activity, BedDouble, Bell, CircleAlert, Clock3, Cross, Gauge,
   Pause, Play, RotateCcw, Square, Stethoscope, UsersRound,
 } from 'lucide-react';
-import { speeds, type OccupancyAlert, type SessionCommand, type SessionState, type Speed } from '../simulation-protocol.ts';
-import { formatTime } from './format-time.ts';
+import { speeds, type DashboardState, type OccupancyAlert, type SessionCommand, type SessionState, type Speed } from '../simulation-protocol.ts';
+import { AvatarChat } from './avatar-chat.tsx';
+import { formatTime } from '../simulation-time.ts';
 import { ScenarioComparison, ScenarioNavigation } from './scenario-comparison.tsx';
 import { ActivityTimeline, ServiceMap } from './service-map.tsx';
 import './styles.css';
@@ -15,7 +16,7 @@ const statusLabels = {
 };
 
 function useSimulation() {
-  const [state, setState] = useState<SessionState>();
+  const [state, setState] = useState<DashboardState>();
   const [connected, setConnected] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -23,7 +24,7 @@ function useSimulation() {
   useEffect(() => {
     const stream = new EventSource('/api/simulation/events');
     stream.onmessage = event => {
-      setState(JSON.parse(event.data) as SessionState);
+      setState(JSON.parse(event.data) as DashboardState);
       setConnected(true);
     };
     stream.onerror = () => setConnected(false);
@@ -161,6 +162,7 @@ function AlertsPanel({ alerts, baselineHour }: { alerts: OccupancyAlert[]; basel
 
 function Dashboard() {
   const { state, connected, busy, error, send } = useSimulation();
+  const [chatOpen, setChatOpen] = useState(false);
 
   return (
     <>
@@ -187,8 +189,10 @@ function Dashboard() {
                 <ActivityTimeline state={state} />
               </aside>
             </div>
-            <ScenarioComparison state={state} disabled={!connected || busy} send={send} />
+            <ScenarioComparison state={state} onOpenChat={() => setChatOpen(true)} />
             <AlertsPanel alerts={state.alerts} baselineHour={state.baselineHour} />
+            <AvatarChat avatar={state.avatar} baselineHour={state.baselineHour} connected={connected}
+              open={chatOpen} onOpenChange={setChatOpen} />
           </>
         ) : <p className="loading" role="status">Chargement du tableau de bord…</p>}
       </main>
