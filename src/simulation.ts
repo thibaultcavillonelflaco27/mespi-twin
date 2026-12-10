@@ -1,0 +1,207 @@
+export type Severity = 'critical' | 'urgent' | 'standard';
+export type Outcome = 'admit' | 'discharge' | 'redirect';
+
+export interface PatientArrival {
+  id: string;
+  minute: number;
+  severity: Severity;
+  consultationMinutes: number;
+  outcome: Outcome;
+}
+
+export interface SimulationConfig {
+  beds: number;
+  doctors: number;
+  /** Patients ordered by arrival minute. Input order resolves simultaneous arrivals. */
+  arrivals: Iterable<PatientArrival>;
+  /** Ordered transfer minutes. Repeated minutes provide multiple slots at that time. */
+  transferSlots: Iterable<number>;
+}
+
+type PatientEventType = 'arrival' | 'redirect' | 'consultation-start' |
+  'admission' | 'discharge' | 'transfer';
+
+export type SimulationEvent =
+  | { type: PatientEventType; minute: number; patientId: string }
+  | { type: 'occupancy-alert'; minute: number; threshold: 75 | 100; occupied: number; capacity: number };
+
+export interface SimulationSnapshot {
+  minute: number;
+  waiting: Record<Severity, number>;
+  beds: { available: number; inConsultation: number; boarding: number };
+  doctorsAvailable: number;
+  metrics: { waitingMinutes: number; boardingMinutes: number; transfers: number };
+}
+
+export interface Simulation {
+  getSnapshot(): SimulationSnapshot;
+  /** Advance the clock, processing events up to and including the target minute. */
+  advanceTo(minute: number): { snapshot: SimulationSnapshot; events: SimulationEvent[] };
+}
+
+const severities: readonly Severity[] = ['critical', 'urgent', 'standard'];
+
+function assertIntegerAtLeast(value: number, minimum: number, label: string) {
+  if (!Number.isSafeInteger(value) || value < minimum) {
+    throw new RangeError(`${label} must be a safe integer ≥ ${minimum}.`);
+  }
+}
+
+function* arrivalsInOrder(arrivals: Iterable<PatientArrival>) {
+  let previousMinute = 0;
+  for (const arrival of arrivals) {
+    assertIntegerAtLeast(arrival.minute, previousMinute, 'Arrival minute');
+    assertIntegerAtLeast(arrival.consultationMinutes, 1, 'Consultation duration');
+    if (arrival.severity === 'critical' && arrival.outcome === 'redirect') {
+      throw new RangeError('Critical patients cannot be redirected.');
+    }
+    previousMinute = arrival.minute;
+    yield { ...arrival };
+  }
+}
+
+function* slotsInOrder(slots: Iterable<number>) {
+  let previousMinute = 0;
+  for (const minute of slots) {
+    assertIntegerAtLeast(minute, previousMinute, 'Transfer slot minute');
+    previousMinute = minute;
+    yield minute;
+  }
+}
+
+export function createSimulation(config: SimulationConfig): Simulation {
+  const { beds: bedCapacity, doctors: doctorCapacity } = config;
+  assertIntegerAtLeast(bedCapacity, 1, 'Bed capacity');
+  assertIntegerAtLeast(doctorCapacity, 1, 'Doctor capacity');
+
+  const arrivals = arrivalsInOrder(config.arrivals);
+  const slots = slotsInOrder(config.transferSlots);
+  let nextArrival = arrivals.next();
+  let nextSlot = slots.next();
+  const waiting: Record<Severity, PatientArrival[]> = { critical: [], urgent: [], standard: [] };
+  const boarding: string[] = [];
+  let consultations: { patient: PatientArrival; endMinute: number }[] = [];
+  let minute = 0;
+  let previousOccupancy = 0;
+  const metrics = { waitingMinutes: 0, boardingMinutes: 0, transfers: 0 };
+
+  function moveClock(target: number) {
+    const elapsed = target - minute;
+    const waitingCount = waiting.critical.length + waiting.urgent.length + waiting.standard.length;
+    metrics.waitingMinutes += elapsed * waitingCount;
+    metrics.boardingMinutes += elapsed * boarding.length;
+    minute = target;
+  }
+
+  function endConsultations(events: SimulationEvent[]) {
+    const stillInConsultation: typeof consultations = [];
+    for (const consultation of consultations) {
+      if (consultation.endMinute !== minute) {
+        stillInConsultation.push(consultation);
+        continue;
+      }
+      const { id, outcome } = consultation.patient;
+      if (outcome === 'admit') {
+        boarding.push(id);
+        events.push({ type: 'admission', minute, patientId: id });
+      } else {
+        events.push({ type: 'discharge', minute, patientId: id });
+      }
+    }
+    consultations = stillInConsultation;
+  }
+
+  function applyTransfers(events: SimulationEvent[]) {
+    while (!nextSlot.done && nextSlot.value === minute) {
+      const patientId = boarding.shift();
+      if (patientId !== undefined) {
+        metrics.transfers += 1;
+        events.push({ type: 'transfer', minute, patientId });
+      }
+      nextSlot = slots.next();
+    }
+  }
+
+  function applyArrivals(events: SimulationEvent[]) {
+    while (!nextArrival.done && nextArrival.value.minute === minute) {
+      const patient = nextArrival.value;
+      events.push({ type: 'arrival', minute, patientId: patient.id });
+      if (patient.outcome === 'redirect') {
+        events.push({ type: 'redirect', minute, patientId: patient.id });
+      } else {
+        waiting[patient.severity].push(patient);
+      }
+      nextArrival = arrivals.next();
+    }
+  }
+
+  function startConsultations(events: SimulationEvent[]) {
+    while (consultations.length < doctorCapacity && consultations.length + boarding.length < bedCapacity) {
+      const severity = severities.find(level => waiting[level].length > 0);
+      if (severity === undefined) break;
+      const patient = waiting[severity].shift()!;
+      const endMinute = minute + patient.consultationMinutes;
+      assertIntegerAtLeast(endMinute, minute, 'Consultation end minute');
+      consultations.push({ patient, endMinute });
+      events.push({ type: 'consultation-start', minute, patientId: patient.id });
+    }
+  }
+
+  function checkOccupancy(events: SimulationEvent[]) {
+    const occupied = consultations.length + boarding.length;
+    const warningBeds = Math.ceil(bedCapacity * 0.75);
+    if (previousOccupancy < bedCapacity && occupied === bedCapacity) {
+      events.push({ type: 'occupancy-alert', minute, threshold: 100, occupied, capacity: bedCapacity });
+    } else if (previousOccupancy < warningBeds && occupied >= warningBeds) {
+      events.push({ type: 'occupancy-alert', minute, threshold: 75, occupied, capacity: bedCapacity });
+    }
+    previousOccupancy = occupied;
+  }
+
+  function nextEventMinute() {
+    let next = Math.min(
+      nextArrival.done ? Infinity : nextArrival.value.minute,
+      nextSlot.done ? Infinity : nextSlot.value,
+    );
+    for (const consultation of consultations) {
+      next = Math.min(next, consultation.endMinute);
+    }
+    return next;
+  }
+
+  function snapshot(): SimulationSnapshot {
+    return {
+      minute,
+      waiting: {
+        critical: waiting.critical.length,
+        urgent: waiting.urgent.length,
+        standard: waiting.standard.length,
+      },
+      beds: {
+        available: bedCapacity - consultations.length - boarding.length,
+        inConsultation: consultations.length,
+        boarding: boarding.length,
+      },
+      doctorsAvailable: doctorCapacity - consultations.length,
+      metrics: { ...metrics },
+    };
+  }
+
+  return {
+    getSnapshot: snapshot,
+    advanceTo(target) {
+      assertIntegerAtLeast(target, minute, 'Target minute');
+      const events: SimulationEvent[] = [];
+      for (let next = nextEventMinute(); next <= target; next = nextEventMinute()) {
+        moveClock(next);
+        endConsultations(events);
+        applyTransfers(events);
+        applyArrivals(events);
+        startConsultations(events);
+        checkOccupancy(events);
+      }
+      moveClock(target);
+      return { snapshot: snapshot(), events };
+    },
+  };
+}
