@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { speeds, type OccupancyAlert, type SessionCommand, type SessionState, type Speed } from '../simulation-protocol.ts';
 import { formatTime } from './format-time.ts';
+import { ScenarioComparison, ScenarioNavigation } from './scenario-comparison.tsx';
 import { ActivityTimeline, ServiceMap } from './service-map.tsx';
 import './styles.css';
 
@@ -178,6 +179,7 @@ function Dashboard() {
         {state ? (
           <>
             <SimulationControls state={state} disabled={!connected || busy} send={send} />
+            <ScenarioNavigation state={state} disabled={!connected || busy} send={send} />
             <div className="workspace">
               <ServiceMap key={state.run} state={state} />
               <aside className="operational-sidebar" aria-label="Suivi du service">
@@ -185,6 +187,7 @@ function Dashboard() {
                 <ActivityTimeline state={state} />
               </aside>
             </div>
+            <ScenarioComparison state={state} disabled={!connected || busy} send={send} />
             <AlertsPanel alerts={state.alerts} baselineHour={state.baselineHour} />
           </>
         ) : <p className="loading" role="status">Chargement du tableau de bord…</p>}

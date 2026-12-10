@@ -2,7 +2,7 @@
 
 MESPI Twin est un projet académique de l’EPISEN (UPEC). Il simule les flux d’un service d’urgences hospitalières et s’appuie sur un avatar conversationnel pour expliquer les situations observées. La simulation utilise des patients synthétiques.
 
-**État du projet** — Le moteur, le serveur local et le tableau de bord de simulation sont disponibles. Le comparatif et l’avatar correspondent aux étapes suivantes.
+**État du projet** — Le moteur, le plan animé et la comparaison de scénarios sont disponibles. L’intégration de l’avatar correspond à l’étape suivante.
 
 ## Tester dans le navigateur
 
@@ -21,6 +21,18 @@ npm run dev
 La démo simule un pic d’arrivées entre 08:00 et 09:30, puis espace les arrivées en journée et le soir. Ces rythmes sont des hypothèses synthétiques de démonstration. La file continue d’évoluer selon les arrivées, la prise en charge et les transferts.
 
 Le plan est schématique. Chaque box affiche un lit attribué par le moteur. Un patient admis garde ce lit jusqu’au transfert. La chronologie permet de retrouver les mouvements visibles sur le plan.
+
+## Tester la comparaison
+
+1. Sur une exécution de référence, choisis **×1920** et clique sur **Démarrer**. À cette vitesse, huit heures simulées prennent environ quinze secondes.
+2. Ouvre **Voir le comparatif**. Quand la référence atteint **16:00**, clique sur **Lancer la variante**. La variante repart à 08:00 avec les mêmes arrivées. Elle conserve tous les créneaux de référence et en ajoute un à mi-intervalle.
+3. Quand la variante atteint à son tour **16:00**, vérifie les valeurs ci-dessous. Les deux bilans restent figés après 16:00. Les boutons **Référence** et **Variante** permettent d’afficher l’horloge et le plan de chaque exécution.
+
+| Indicateur à 16:00 | Référence | Variante |
+| --- | ---: | ---: |
+| Attente cumulée avant consultation | 1 224 min | 1 min |
+| Temps cumulé en *boarding* | 2 256 min | 406 min |
+| Transferts effectués | 12 | 18 |
 
 ## Vérifier le moteur en local
 

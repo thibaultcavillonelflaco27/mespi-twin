@@ -30,6 +30,8 @@ L’horloge affichée avance entre les événements. Le moteur traite chaque cha
 
 Les tirages d’arrivées et de caractéristiques des patients sont indépendants du calendrier des transferts. La graine et le rang du patient permettent de reproduire ces tirages dans la variante. Quand l’utilisateur écrit « Lance la variante », le serveur lance une seule fois la proposition active et applique les paramètres affichés dans le fil. Les compteurs de référence et de variante sont figés au même horizon simulé. Les temps cumulés comptent aussi l’attente déjà écoulée des patients encore présents à cet instant.
 
+Le comparatif de la semaine 3 conserve deux exécutions en mémoire, chacune avec son horloge, son historique et un bilan indépendant. Le moteur s’arrête au point de mesure pour copier les compteurs avant d’avancer jusqu’à l’heure demandée. Le bouton « Lancer la variante » permet de tester ce parcours depuis le tableau de bord en attendant l’intégration de la conversation.
+
 Le tableau de bord de la semaine 2 utilise une session en mémoire partagée entre les onglets du navigateur. Les commandes HTTP modifient cette session et le flux SSE diffuse l’état complet, avec les alertes récentes. Un rechargement du navigateur retrouve la session tant que le serveur tourne. Le [README](../README.md#tester-dans-le-navigateur) décrit le parcours de vérification et les heures attendues pour la démo locale.
 
 ## Alertes et dépendances externes

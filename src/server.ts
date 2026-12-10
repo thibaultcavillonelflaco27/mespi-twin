@@ -14,7 +14,13 @@ function parseCommand(value: unknown): SessionCommand | undefined {
     case 'pause':
     case 'resume':
     case 'stop':
+    case 'launch-variant':
       return { type: value.type };
+    case 'view-scenario':
+      if ('scenario' in value && (value.scenario === 'reference' || value.scenario === 'variant')) {
+        return { type: 'view-scenario', scenario: value.scenario };
+      }
+      return;
     case 'speed':
       if (!('speed' in value)) return;
       const speed = speeds.find(option => option === value.speed);
