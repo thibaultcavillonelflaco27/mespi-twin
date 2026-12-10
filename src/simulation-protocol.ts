@@ -46,6 +46,7 @@ export interface ChatMessage {
 }
 
 export interface AvatarState {
+  conversationId: string;
   expression: AvatarExpression;
   messages: ChatMessage[];
   pending: boolean;

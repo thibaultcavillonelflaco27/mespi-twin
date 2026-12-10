@@ -2,7 +2,7 @@
 
 MESPI Twin est un projet académique de l’EPISEN (UPEC). Il simule les flux d’un service d’urgences hospitalières et s’appuie sur un avatar conversationnel pour expliquer les situations observées. La simulation utilise des patients synthétiques.
 
-**État du projet** — Le moteur, le plan animé, la comparaison et la mascotte avec son chat écrit sont disponibles. La synthèse vocale correspond à l’étape suivante.
+**État du projet** — Le moteur, le plan animé, la comparaison et la mascotte avec son chat écrit et sa voix sont disponibles.
 
 ## Tester dans le navigateur
 
@@ -39,6 +39,14 @@ Le plan est schématique. Chaque box affiche un lit attribué par le moteur. Un 
 La mascotte fait coucou jusqu’à ton premier message. Fais-la glisser pour la placer sur l’écran, puis clique dessus pour ouvrir le fil. Démarre la simulation et demande **« Pourquoi la file s’allonge ? »** ou **« Combien de lits sont occupés ? »**. Les réponses et les annonces du chat comportent le scénario et l’heure simulée utilisés. La mascotte adopte une expression de vigilance à 75 % d’occupation et une expression de saturation à 100 %.
 
 Le mode local répond aux questions courantes sans clé, comme **« Combien de personnes patientent ? »** ou **« Quel est le délai avant de voir un médecin ? »**. Une relance comme **« Et maintenant ? »** reprend le dernier sujet reconnu dans l’exécution affichée. Pour reconnaître davantage de formulations, copie `.env.example` vers `.env.local`, configure `MESPI_MISTRAL_API_KEY`, puis redémarre le serveur. Seules les questions que le mode local ne reconnaît pas sont transmises à Mistral pour déterminer leur sujet. Les chiffres des réponses proviennent toujours du moteur.
+
+## Tester la voix
+
+1. Clique sur **Activer la voix** en haut de la page. La mascotte confirme l’activation, puis lit ses nouveaux messages en français, même lorsque le fil est fermé.
+2. Pose une question dans le chat, puis démarre la simulation à **×240** pour entendre les annonces de **08:23** et de **09:06**.
+3. Clique sur **Couper le son** pendant une lecture. La voix s’arrête immédiatement. Les messages continuent de s’afficher, y compris les alertes.
+
+La lecture utilise la synthèse du navigateur et privilégie une voix française de l’appareil lorsqu’elle est disponible. La voix est inactive à l’ouverture de la page et la réactivation reprend avec les prochains messages.
 
 ## Vérifier le moteur en local
 

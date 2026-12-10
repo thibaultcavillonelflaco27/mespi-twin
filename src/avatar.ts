@@ -5,6 +5,7 @@ import { formatTime } from './simulation-time.ts';
 export type IntentProvider = (question: string) => Promise<Intent | undefined>;
 
 export function createAvatar(classify?: IntentProvider, now = () => performance.now()) {
+  const conversationId = crypto.randomUUID();
   const messages: ChatMessage[] = [];
   const observations = new Map<Scenario, {
     run: number; lastAlert: number; blocked: boolean; recent?: { threshold: 75 | 100; until: number };
@@ -30,7 +31,8 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
     for (const alert of [...state.alerts].reverse()) {
       if (alert.minute <= observation.lastAlert) continue;
       const prefix = alert.threshold === 100 ? 'Saturation des lits.' : 'Seuil de 75 % atteint.';
-      append('avatar', `${prefix} ${alert.occupied} lits sur ${alert.capacity} sont occupés.`, state, alert.minute, alert.threshold);
+      const time = formatTime(alert.minute * 60, state.baselineHour);
+      append('avatar', `${prefix} À ${time}, ${alert.occupied} lits sur ${alert.capacity} sont occupés.`, state, alert.minute, alert.threshold);
       observation.lastAlert = alert.minute;
       observation.recent = { threshold: alert.threshold, until: now() + 2_000 };
     }
@@ -78,7 +80,7 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
     get pending() { return pending; },
     read(state: SessionState): AvatarState {
       observe(state);
-      return { expression: expression(state), messages: [...messages], pending };
+      return { conversationId, expression: expression(state), messages: [...messages], pending };
     },
     async submit(question: string, state: SessionState, launch: (referenceRun: number) => SessionState | undefined) {
       if (pending) return;

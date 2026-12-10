@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   Activity, BedDouble, Bell, CircleAlert, Clock3, Cross, Gauge,
-  Pause, Play, RotateCcw, Square, Stethoscope, UsersRound,
+  Pause, Play, RotateCcw, Square, Stethoscope, UsersRound, Volume2, VolumeX,
 } from 'lucide-react';
 import { speeds, type DashboardState, type OccupancyAlert, type SessionCommand, type SessionState, type Speed } from '../simulation-protocol.ts';
 import { AvatarChat } from './avatar-chat.tsx';
 import { formatTime } from '../simulation-time.ts';
 import { ScenarioComparison, ScenarioNavigation } from './scenario-comparison.tsx';
 import { ActivityTimeline, ServiceMap } from './service-map.tsx';
+import { useAvatarVoice } from './use-avatar-voice.ts';
 import './styles.css';
 
 const statusLabels = {
@@ -163,13 +164,22 @@ function AlertsPanel({ alerts, baselineHour }: { alerts: OccupancyAlert[]; basel
 function Dashboard() {
   const { state, connected, busy, error, send } = useSimulation();
   const [chatOpen, setChatOpen] = useState(false);
+  const voice = useAvatarVoice(state?.avatar);
+  const voiceLabel = !voice.supported ? 'Voix indisponible' : voice.enabled ? 'Couper le son' : 'Activer la voix';
 
   return (
     <>
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand"><div className="brand-icon"><Cross size={21} strokeWidth={2.2} /></div><strong>MESPI <span>Twin</span></strong></div>
-          <span className={`connection ${connected ? 'online' : ''}`} role="status"><i />{connected ? 'Connecté' : 'Connexion au serveur…'}</span>
+          <div className="topbar-actions">
+            <button type="button" className="voice-toggle" aria-pressed={voice.enabled} data-speaking={!!voice.expression} onClick={voice.toggle}
+              disabled={!voice.supported || (!state && !voice.enabled)}>
+              {voice.enabled ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />}
+              {voiceLabel}
+            </button>
+            <span className={`connection ${connected ? 'online' : ''}`} role="status"><i />{connected ? 'Connecté' : 'Connexion au serveur…'}</span>
+          </div>
         </div>
       </header>
       <main className="page">
@@ -178,6 +188,7 @@ function Dashboard() {
           <span><Activity size={15} /> Données synthétiques</span>
         </div>
         {error && <p className="command-error" role="alert">{error}</p>}
+        {voice.error && <p className="command-error" role="status">{voice.error}</p>}
         {state ? (
           <>
             <SimulationControls state={state} disabled={!connected || busy} send={send} />
@@ -191,7 +202,7 @@ function Dashboard() {
             </div>
             <ScenarioComparison state={state} onOpenChat={() => setChatOpen(true)} />
             <AlertsPanel alerts={state.alerts} baselineHour={state.baselineHour} />
-            <AvatarChat avatar={state.avatar} baselineHour={state.baselineHour} connected={connected}
+            <AvatarChat avatar={state.avatar} voiceExpression={voice.expression} baselineHour={state.baselineHour} connected={connected}
               open={chatOpen} onOpenChange={setChatOpen} />
           </>
         ) : <p className="loading" role="status">Chargement du tableau de bord…</p>}

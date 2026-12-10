@@ -59,8 +59,9 @@ function placePanel(point: Point, { width, height }: Viewport) {
   };
 }
 
-export function AvatarChat({ avatar, baselineHour, connected, open, onOpenChange }: {
-  avatar: AvatarState; baselineHour: number; connected: boolean; open: boolean; onOpenChange: (open: boolean) => void;
+export function AvatarChat({ avatar, voiceExpression, baselineHour, connected, open, onOpenChange }: {
+  avatar: AvatarState; voiceExpression: AvatarExpression | null; baselineHour: number;
+  connected: boolean; open: boolean; onOpenChange: (open: boolean) => void;
 }) {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -76,6 +77,7 @@ export function AvatarChat({ avatar, baselineHour, connected, open, onOpenChange
   const drag = useRef<{ id: number; origin: Point; start: Point; moved: boolean } | null>(null);
   const ignoreClick = useRef(false);
   const lastMessage = avatar.messages.at(-1)?.id;
+  const expression = avatar.expression === 'accueil' ? 'accueil' : voiceExpression ?? avatar.expression;
   const disabled = !connected || sending || avatar.pending;
   const origin = clampLauncher(position ?? { x: viewport.width, y: viewport.height }, viewport);
   const { overlay, ...panel } = placePanel(origin, viewport);
@@ -176,19 +178,19 @@ export function AvatarChat({ avatar, baselineHour, connected, open, onOpenChange
 
   return (
     <>
-      <button ref={launcher} type="button" className={`avatar-launcher avatar-${avatar.expression}${dragging ? ' avatar-dragging' : ''}`}
+      <button ref={launcher} type="button" className={`avatar-launcher avatar-${expression}${dragging ? ' avatar-dragging' : ''}`}
         style={{ left: origin.x, top: origin.y }} aria-expanded={open} aria-controls={open ? 'avatar-chat' : undefined}
         aria-label={open ? 'Fermer la conversation' : unread ? 'Ouvrir la conversation, nouveaux messages' : 'Ouvrir la conversation'}
         title="Cliquer pour ouvrir ou fermer. Faire glisser pour déplacer."
         onPointerDown={beginDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}
         onKeyDown={moveWithKeyboard} onClick={event => { if (!ignoreClick.current || event.detail === 0) onOpenChange(!open); }}>
-        <img src={`/avatars/mespi-${avatar.expression}.png`} width="84" height="84" alt="" draggable={false} />
+        <img src={`/avatars/mespi-${expression}.png`} width="84" height="84" alt="" draggable={false} />
         {unread && <i className="avatar-unread" aria-hidden="true" />}
       </button>
       {open && <section className={`avatar-chat${overlay ? ' avatar-chat-overlay' : ''}`} id="avatar-chat" role="dialog"
         aria-label="Conversation avec l’avatar" style={panel} onKeyDown={event => { if (event.key === 'Escape') close(); }}>
         <div className="avatar-chat-bar">
-          <span className={`avatar-expression avatar-expression-${avatar.expression}`}><i />{labels[avatar.expression]}</span>
+          <span className={`avatar-expression avatar-expression-${expression}`}><i />{labels[expression]}</span>
           <button type="button" className="avatar-close" aria-label="Fermer le fil" onClick={close}><X size={20} aria-hidden="true" /></button>
         </div>
         <div className="avatar-log" role="log" aria-label="Fil de discussion" ref={log} onScroll={event => {

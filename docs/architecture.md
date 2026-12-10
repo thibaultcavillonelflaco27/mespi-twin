@@ -10,8 +10,7 @@ flowchart LR
     M -->|"Événements et indicateurs"| S
     S --> A["Avatar conversationnel"]
     A --> L["Mistral API ou Ollama"]
-    S --> V["Synthèse vocale"]
-    V --> T["Piper ou ElevenLabs"]
+    UI --> V["Synthèse vocale Web Speech"]
 ```
 
 ## Responsabilités des modules
@@ -41,3 +40,5 @@ Le moteur détecte les franchissements de 75 % et de 100 % et transmet les valeu
 Le texte des alertes de seuil peut être produit directement à partir de l’événement du moteur. L’avatar peut ensuite l’expliquer et commenter d’autres évolutions. Le texte d’une réponse apparaît dès qu’il est disponible. La lecture audio suit séparément. La simulation, le tableau de bord et le calcul des comparaisons restent disponibles si le modèle conversationnel ou la voix tarde à répondre.
 
 Le chat écrit est rattaché à la session et transporte ses mises à jour sur le même flux SSE. Les réponses sont composées à partir de l’état capturé à l’envoi de la question. Le classement local couvre les questions courantes. Si une clé Mistral est configurée, un appel borné peut reconnaître le sujet d’une question inconnue du classement local. Le serveur compose ensuite la réponse avec les données du moteur et contrôle la confirmation de la variante.
+
+Le navigateur reçoit les messages horodatés du fil et lit les nouvelles interventions de la mascotte avec la synthèse Web Speech. Une file locale conserve l’ordre et évite les doublons lors des mises à jour SSE. Le contrôle audio arrête la lecture et vide les annonces en attente. L’expression de la mascotte suit le début et la fin de la lecture, après le premier message de l’utilisateur.

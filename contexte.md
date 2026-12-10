@@ -57,12 +57,12 @@ Un petit cas de recette calculable à la main vérifie qu'un patient admis conse
 | Brique | Choix |
 |---|---|
 | LLM | Mistral AI (API), ou Mistral 7B en local via Ollama |
-| Synthèse vocale (TTS) | ElevenLabs (cloud) ou Piper (local) |
+| Synthèse vocale (TTS) | Voix française du navigateur via Web Speech. ElevenLabs (cloud) et Piper (local) restent des options envisagées. |
 | Hébergement envisagé | VPS Scaleway START-2-S (hypothèse du devis : 2 vCPU, 2 Go RAM, 30 Go NVMe, 6,99 €/mois) |
 | Exposition en développement | Cloudflare Tunnel |
 | Génération de documents Word | Bibliothèque Node.js `docx` |
 
-Le moteur, le tableau de bord et le calcul des comparaisons peuvent fonctionner localement et indépendamment des services conversationnels et vocaux. Le fournisseur du modèle conversationnel et celui de la synthèse vocale sont configurables séparément. L'équipe retiendra pour la soutenance la configuration qui aura passé une répétition complète sur la machine et le réseau prévus.
+Le moteur, le tableau de bord et le calcul des comparaisons peuvent fonctionner localement et indépendamment des services conversationnels et vocaux. Le modèle conversationnel peut être configuré côté serveur. La lecture audio utilise la synthèse du navigateur après activation par l'utilisateur. L'équipe retiendra pour la soutenance la configuration qui aura passé une répétition complète sur la machine et le réseau prévus.
 
 La soutenance repose sur des données synthétiques. La localisation d'hébergement envisagée en France pour Mistral AI figure parmi les arguments initiaux présentés au jury et aux partenaires institutionnels.
 
