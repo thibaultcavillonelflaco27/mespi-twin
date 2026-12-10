@@ -1,0 +1,16 @@
+# Fichiers macOS
+.DS_Store
+
+# Dépendances et fichiers générés
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Configuration locale et secrets
+.env
+.env.*
+!.env.example
+
+# Journaux npm
+npm-debug.log*
