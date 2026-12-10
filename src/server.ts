@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createAvatar, type IntentProvider } from './avatar.ts';
+import { createMacVoice } from './macos-voice.ts';
 import { speeds, type DashboardState, type SessionCommand, type SessionState } from './simulation-protocol.ts';
 import { createSession } from './simulation-session.ts';
 
@@ -45,6 +46,7 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
 export function createSimulationServer(classify?: IntentProvider) {
   const session = createSession();
   const avatar = createAvatar(classify);
+  const macVoice = createMacVoice();
   const clients = new Set<ServerResponse>();
   let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -136,12 +138,36 @@ export function createSimulationServer(classify?: IntentProvider) {
     }
   }
 
+  async function handleVoice(query: URLSearchParams, response: ServerResponse) {
+    const text = avatar.speechText(query.get('conversation') ?? '', Number(query.get('id')));
+    if (!text) {
+      sendJson(response, 404, { error: 'Message introuvable.' });
+      return;
+    }
+    try {
+      const wav = await macVoice.render(query.get('voice') ?? '', text);
+      if (response.destroyed) return;
+      if (!wav) {
+        sendJson(response, 404, { error: 'Voix indisponible.' });
+        return;
+      }
+      response.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length, 'Cache-Control': 'no-store' });
+      response.end(wav);
+    } catch {
+      if (!response.destroyed) sendJson(response, 503, { error: 'Synthèse vocale indisponible.' });
+    }
+  }
+
   return (request: IncomingMessage, response: ServerResponse, next: () => void) => {
     const path = request.url?.split('?')[0];
     if (path === '/api/simulation' && request.method === 'GET') {
       sendJson(response, 200, dashboard());
     } else if (path === '/api/simulation/events' && request.method === 'GET') {
       stream(response);
+    } else if (path === '/api/simulation/voices' && request.method === 'GET') {
+      void macVoice.options().then(voices => sendJson(response, 200, voices));
+    } else if (path === '/api/simulation/voice' && request.method === 'GET') {
+      void handleVoice(new URL(request.url!, 'http://localhost').searchParams, response);
     } else if ((path === '/api/simulation/commands' || path === '/api/simulation/chat') && request.method === 'POST') {
       void handlePost(request, response, path === '/api/simulation/chat');
     } else {

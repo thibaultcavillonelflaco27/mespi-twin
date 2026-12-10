@@ -43,6 +43,7 @@ export interface ChatMessage {
   scenario: Scenario;
   minute: number;
   alert?: 75 | 100;
+  textOnly?: true;
 }
 
 export interface AvatarState {

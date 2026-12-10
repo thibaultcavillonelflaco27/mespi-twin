@@ -40,10 +40,17 @@ test('un modèle lent laisse apparaître l’observation et un échec revient au
   assert.equal(mascot.pending, true);
   reject(new Error('Fournisseur indisponible'));
   await response;
-  assert.match(mascot.read(simulation).messages.at(-1).text, /Cette question sort du périmètre des données simulées/);
+  const { conversationId, messages, expression } = mascot.read(simulation);
+  const clarification = messages.at(-1);
+  assert.match(clarification.text, /Cette question sort du périmètre des données simulées/);
+  assert.equal(clarification.textOnly, true);
+  assert.equal(mascot.speechText(conversationId, clarification.id), undefined);
+  assert.equal(expression, 'calme');
   assert.equal(mascot.pending, false);
   await mascot.submit('Quels sont les médecins disponibles ?', simulation, () => undefined);
-  assert.match(mascot.read(simulation).messages.at(-1).text, /6 sur 6/);
+  const answer = mascot.read(simulation).messages.at(-1);
+  assert.match(answer.text, /6 sur 6/);
+  assert.equal(mascot.speechText(conversationId, answer.id), answer.text);
 });
 
 test('une proposition appartient à une exécution et une confirmation la lance une seule fois', async () => {
@@ -98,4 +105,44 @@ test('le chat local comprend des questions naturelles et les relances sur le mê
   assert.match(await ask('Y a-t-il de la place pour de nouveaux patients ?'), /Lits libres : 0/);
   assert.match(await ask('Quel est le délai avant de voir un médecin ?'), /L’attente la plus longue.*\d+ min/);
   assert.match(await ask('Quel temps fait-il dehors ?'), /Cette question sort du périmètre des données simulées/);
+});
+
+test('une question sur le lit 06 identifie son occupant à partir du plan', async () => {
+  let time = 0;
+  const session = createSession(() => time);
+  const mascot = createAvatar(undefined, () => time);
+  const ask = async (text, state = session.read()) => {
+    await mascot.submit(text, state, () => undefined);
+    return mascot.read(state).messages.at(-1).text;
+  };
+
+  assert.match(await ask('Quelle est le numéro du patient dans le lit 06 ?'), /lit 06 est libre/);
+  session.dispatch({ type: 'start' });
+  time = 66_000;
+  const paused = session.dispatch({ type: 'pause' });
+  assert.match(await ask('Quelle est le numéro du patient dans le lit 06 ?', paused), /patient P7 occupe le lit 06.*attente de transfert/);
+  assert.match(await ask('Et depuis quand ?', paused), /patient P7 occupe le lit 06.*depuis/);
+  assert.match(await ask('Où est P7 ?', paused), /patient P7 occupe le lit 06/);
+  assert.match(await ask('Qui occupe le box numéro 99 ?', paused), /lit 99 ne figure pas sur le plan/);
+  assert.match(await ask('Quels sont les lits libres ?', paused), /Tous les lits sont occupés/);
+});
+
+test('la mascotte espace ses annonces sans effacer les alertes journalisées par le moteur', () => {
+  let time = 0;
+  const mascot = createAvatar(undefined, () => time);
+  const state = createSession().read();
+  const alert = (minute, threshold) => ({ type: 'occupancy-alert', minute, threshold, occupied: threshold === 100 ? 8 : 6, capacity: 8 });
+  const read = alerts => mascot.read({ ...state, alerts }).messages.map(message => message.minute);
+  assert.deepEqual(read([alert(23, 75)]), [23]);
+
+  time = 800;
+  assert.deepEqual(read([alert(66, 100), alert(43, 75), alert(23, 75)]), [23, 66]);
+  time = 1_600;
+  const rapid = [alert(108, 100), alert(102, 75), alert(95, 100)];
+  assert.deepEqual(read(rapid), [23, 66]);
+  assert.equal(rapid.length, 3);
+
+  time = 16_000;
+  assert.deepEqual(read(rapid), [23, 66]);
+  assert.deepEqual(read([alert(130, 100), ...rapid]), [23, 66, 130]);
 });

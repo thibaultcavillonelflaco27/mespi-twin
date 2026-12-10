@@ -47,6 +47,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .voice-toggle[aria-pressed='true'] { border-color: #427477; color: #b6f2e8; }
 .voice-toggle[data-speaking='true'] { background: #25464c; }
 .voice-toggle:hover:not(:disabled) { background: #264357; }
+.voice-select { min-width: 0; max-width: 150px; min-height: 34px; padding: 3px 4px; background: #1b2e40; color: var(--ink); border: 1px solid #426075; border-radius: 6px; font-size: .76rem; }
 
 .page { max-width: 1352px; padding: 25px 30px 34px; margin: auto; }
 .page-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 15px; }
@@ -366,7 +367,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
   .topbar-inner, .page { padding-left: 11px; padding-right: 11px; }
   .page { padding-top: 18px; }
   .topbar-inner { flex-wrap: wrap; column-gap: 9px; row-gap: 6px; }
-  .topbar-actions { gap: 7px; }
+  .topbar-actions { flex-wrap: wrap; gap: 7px; }
   .page-heading { flex-wrap: wrap; margin-bottom: 12px; }
   .control-panel { padding: 10px; align-items: start; flex-direction: column; gap: 9px; }
   .clock-block { gap: 6px 8px; }

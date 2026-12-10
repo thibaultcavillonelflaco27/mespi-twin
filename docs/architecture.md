@@ -10,7 +10,8 @@ flowchart LR
     M -->|"Événements et indicateurs"| S
     S --> A["Avatar conversationnel"]
     A --> L["Mistral API ou Ollama"]
-    UI --> V["Synthèse vocale Web Speech"]
+    UI --> V["Synthèse vocale du navigateur"]
+    S --> T["Synthèse vocale macOS"]
 ```
 
 ## Responsabilités des modules
@@ -41,4 +42,4 @@ Le texte des alertes de seuil peut être produit directement à partir de l’é
 
 Le chat écrit est rattaché à la session et transporte ses mises à jour sur le même flux SSE. Les réponses sont composées à partir de l’état capturé à l’envoi de la question. Le classement local couvre les questions courantes. Si une clé Mistral est configurée, un appel borné peut reconnaître le sujet d’une question inconnue du classement local. Le serveur compose ensuite la réponse avec les données du moteur et contrôle la confirmation de la variante.
 
-Le navigateur reçoit les messages horodatés du fil et lit les nouvelles interventions de la mascotte avec la synthèse Web Speech. Une file locale conserve l’ordre et évite les doublons lors des mises à jour SSE. Le contrôle audio arrête la lecture et vide les annonces en attente. L’expression de la mascotte suit le début et la fin de la lecture, après le premier message de l’utilisateur.
+Le navigateur reçoit les messages horodatés du fil et lit les nouvelles interventions de la mascotte. Quand le serveur tourne sur macOS avec une voix française compatible, il génère l’audio des messages à la demande. Les voix françaises du navigateur sont aussi proposées via Web Speech. La lecture est active par défaut et attend le premier geste requis par le navigateur. Les alertes répétées sont espacées en temps réel côté serveur, indépendamment de la vitesse de simulation. Le tableau de bord conserve leurs événements. Le navigateur exclut de la file les annonces qui ont été remplacées ou qui ont vieilli en attendant la lecture. Le contrôle audio arrête la lecture et vide les annonces en attente. L’expression de la mascotte suit le début et la fin de la lecture après le premier message de l’utilisateur.

@@ -57,7 +57,7 @@ Un petit cas de recette calculable à la main vérifie qu'un patient admis conse
 | Brique | Choix |
 |---|---|
 | LLM | Mistral AI (API), ou Mistral 7B en local via Ollama |
-| Synthèse vocale (TTS) | Voix française du navigateur via Web Speech. ElevenLabs (cloud) et Piper (local) restent des options envisagées. |
+| Synthèse vocale (TTS) | Voix française de macOS (Thomas par défaut si disponible) ou du navigateur via Web Speech. La lecture est active par défaut et se déclenche après la première interaction avec la page. |
 | Hébergement envisagé | VPS Scaleway START-2-S (hypothèse du devis : 2 vCPU, 2 Go RAM, 30 Go NVMe, 6,99 €/mois) |
 | Exposition en développement | Cloudflare Tunnel |
 | Génération de documents Word | Bibliothèque Node.js `docx` |

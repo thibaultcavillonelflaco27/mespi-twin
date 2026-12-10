@@ -164,8 +164,13 @@ function AlertsPanel({ alerts, baselineHour }: { alerts: OccupancyAlert[]; basel
 function Dashboard() {
   const { state, connected, busy, error, send } = useSimulation();
   const [chatOpen, setChatOpen] = useState(false);
-  const voice = useAvatarVoice(state?.avatar);
+  const voice = useAvatarVoice(state);
   const voiceLabel = !voice.supported ? 'Voix indisponible' : voice.enabled ? 'Couper le son' : 'Activer la voix';
+
+  function sendSimulationCommand(command: SessionCommand) {
+    if (command.type === 'pause' || command.type === 'stop') voice.interrupt?.();
+    void send(command);
+  }
 
   return (
     <>
@@ -173,6 +178,10 @@ function Dashboard() {
         <div className="topbar-inner">
           <div className="brand"><div className="brand-icon"><Cross size={21} strokeWidth={2.2} /></div><strong>MESPI <span>Twin</span></strong></div>
           <div className="topbar-actions">
+            {voice.voices.length > 1 && <select className="voice-select" aria-label="Voix de la mascotte" value={voice.voiceURI}
+              onChange={event => voice.selectVoice(event.target.value)}>
+              {voice.voices.map(option => <option key={option.voiceURI} value={option.voiceURI}>{option.name}</option>)}
+            </select>}
             <button type="button" className="voice-toggle" aria-pressed={voice.enabled} data-speaking={!!voice.expression} onClick={voice.toggle}
               disabled={!voice.supported || (!state && !voice.enabled)}>
               {voice.enabled ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />}
@@ -191,7 +200,7 @@ function Dashboard() {
         {voice.error && <p className="command-error" role="status">{voice.error}</p>}
         {state ? (
           <>
-            <SimulationControls state={state} disabled={!connected || busy} send={send} />
+            <SimulationControls state={state} disabled={!connected || busy} send={sendSimulationCommand} />
             <ScenarioNavigation state={state} disabled={!connected || busy} send={send} />
             <div className="workspace">
               <ServiceMap key={state.run} state={state} />
