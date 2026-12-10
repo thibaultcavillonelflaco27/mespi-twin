@@ -1,0 +1,202 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import { ArrowDownRight, ArrowRight, ArrowUpRight, BedSingle, DoorOpen, Footprints, Hospital, Map as MapIcon, UserRound } from 'lucide-react';
+import type { BedPosition, PatientPosition, Severity } from '../simulation.ts';
+import type { PatientEvent, SessionState } from '../simulation-protocol.ts';
+import { formatTime } from './format-time.ts';
+
+const severityLabels: Record<Severity, string> = { critical: 'Critique', urgent: 'Urgent', standard: 'Standard' };
+
+type Selection = { kind: 'bed'; id: number } | { kind: 'patient'; id: string };
+
+function bedLabel(id: number) {
+  return `Lit ${String(id).padStart(2, '0')}`;
+}
+
+function markerLabel(patient: PatientPosition) {
+  return `Patient ${patient.id} · ${severityLabels[patient.severity]}`;
+}
+
+const eventLabels: Record<PatientEvent['type'], string> = {
+  arrival: 'Arrivée au tri',
+  redirect: 'Réorientation',
+  'consultation-start': 'Début de consultation',
+  admission: 'Attente de transfert',
+  discharge: 'Sortie du service',
+  transfer: 'Transfert en hospitalisation',
+};
+
+function mapPoint(element: HTMLElement, map: HTMLElement) {
+  const point = { x: element.offsetWidth / 2, y: element.offsetHeight / 2 };
+  for (let ancestor: HTMLElement | null = element; ancestor && ancestor !== map; ancestor = ancestor.offsetParent as HTMLElement | null) {
+    point.x += ancestor.offsetLeft;
+    point.y += ancestor.offsetTop;
+  }
+  return point;
+}
+
+function BedBox({ bed, selected, onSelect }: { bed: BedPosition; selected: boolean; onSelect: () => void }) {
+  const { occupant } = bed;
+  const label = occupant?.phase === 'boarding' ? 'Attente transfert' : occupant ? 'Consultation' : 'Disponible';
+  return (
+    <button className={`bed-box box-${occupant?.phase ?? 'free'}`} type="button" aria-pressed={selected}
+      aria-label={`${bedLabel(bed.id)}, ${label}${occupant ? `, patient ${occupant.id}` : ''}`} onClick={onSelect}>
+      <span className="box-number">{bedLabel(bed.id)}</span>
+      <span className="box-equipment" aria-hidden="true"><span className="bed-drawing"><i /><b /></span><span className="bedside-monitor" /></span>
+      {occupant && <span className="bed-patient" data-patient-marker={occupant.id} data-zone="bed"><UserRound size={12} />{occupant.id}</span>}
+      <span className="box-status">{label}</span>
+    </button>
+  );
+}
+
+function Exit({ title, Icon, event, baselineHour }: {
+  title: string; Icon: typeof Hospital; event?: PatientEvent; baselineHour: number;
+}) {
+  return (
+    <div className="map-exit">
+      <Icon aria-hidden="true" size={19} /><strong>{title}</strong>
+      {event ? <span className="exit-patient" data-patient-marker={event.patientId} data-zone="exit">
+        {event.patientId} <time>{formatTime(event.minute * 60, baselineHour)}</time>
+      </span> : <span className="exit-empty">Aucun passage</span>}
+    </div>
+  );
+}
+
+function SelectionDetails({ state, selection }: { state: SessionState; selection: Selection | null }) {
+  if (!selection) return <p>Sélectionne un lit ou un patient pour suivre son état.</p>;
+  const { positions } = state.snapshot;
+  const bed = positions.beds.find(item => selection.kind === 'bed' ? item.id === selection.id : item.occupant?.id === selection.id);
+  const label = selection.kind === 'bed' ? bedLabel(selection.id) : `Patient ${selection.id}`;
+  const patient = bed?.occupant ?? positions.waiting.find(item => item.id === selection.id);
+  const event = selection.kind === 'patient' ? state.activity.find(item => item.patientId === selection.id) : undefined;
+  let detail = 'Disponible';
+
+  if (patient) {
+    const phase = bed?.occupant?.phase;
+    const status = phase === 'boarding' ? 'En attente de transfert' : phase === 'consultation' ? 'En consultation' : 'En salle d’attente';
+    detail = `${status} depuis ${formatTime(patient.sinceMinute * 60, state.baselineHour)} · ${markerLabel(patient)}`;
+  } else if (selection.kind === 'patient') {
+    detail = event ? `${eventLabels[event.type]} à ${formatTime(event.minute * 60, state.baselineHour)}` : 'Hors des zones affichées';
+  }
+
+  return <p><strong>{label}</strong><span>{detail}</span></p>;
+}
+
+export function ServiceMap({ state }: { state: SessionState }) {
+  const { positions, minute } = state.snapshot;
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const mapRef = useRef<HTMLDivElement>(null);
+  const entranceRef = useRef<HTMLDivElement>(null);
+  const corridorRef = useRef<HTMLDivElement>(null);
+  const lastMinute = useRef(-1);
+  const lastPositions = useRef(new Map<string, { x: number; y: number; zone: string }>());
+  const split = Math.ceil(positions.beds.length / 2);
+  const recentTransfer = state.activity.find(event => event.type === 'transfer');
+  const recentExit = state.activity.find(event => event.type === 'discharge' || event.type === 'redirect');
+  const selectedBed = positions.beds.find(bed => selection?.kind === 'bed'
+    ? bed.id === selection.id
+    : selection?.id !== undefined && bed.occupant?.id === selection.id);
+  const occupied = state.capacity.beds - state.snapshot.beds.available;
+  const full = occupied === state.capacity.beds;
+  const onAlert = occupied >= Math.ceil(state.capacity.beds * 0.75);
+
+  useLayoutEffect(() => {
+    const map = mapRef.current;
+    const entrance = entranceRef.current;
+    const corridor = corridorRef.current;
+    if (!map || !entrance || !corridor || lastMinute.current === minute) return;
+    const nextPositions = new Map<string, { x: number; y: number; zone: string }>();
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const arrivalIds = new Set(state.activity.filter(event => event.type === 'arrival' && event.minute > lastMinute.current).map(event => event.patientId));
+    const { y: passage } = mapPoint(corridor, map);
+    const entry = mapPoint(entrance, map);
+    for (const element of map.querySelectorAll<HTMLElement>('[data-patient-marker]')) {
+      const id = element.dataset.patientMarker!;
+      const point = { ...mapPoint(element, map), zone: element.dataset.zone! };
+      const previous = lastPositions.current.get(id) ?? (arrivalIds.has(id) ? { ...entry, zone: 'entry' } : undefined);
+      nextPositions.set(id, point);
+      if (reduceMotion || !previous || previous.zone === point.zone) continue;
+
+      // Draw the marker above the room walls so that transfers remain visible across boxes.
+      const marker = document.createElement('span');
+      marker.className = `moving-patient moving-${point.zone}`;
+      marker.textContent = id;
+      marker.setAttribute('aria-hidden', 'true');
+      map.append(marker);
+      const waypoints = point.zone === 'waiting' || previous.zone === 'entry'
+        ? [previous, point]
+        : [previous, { x: previous.x, y: passage }, { x: point.x, y: passage }, point];
+      const motion = marker.animate(waypoints.map(({ x, y }) => ({ transform: `translate(${x}px, ${y}px) translate(-50%, -50%)` })),
+        { duration: waypoints.length === 2 ? 400 : 660, easing: 'ease-out' });
+      const reveal = element.animate([{ opacity: 0 }, { opacity: 0 }, { opacity: 1 }],
+        { duration: waypoints.length === 2 ? 400 : 660 });
+      const removeMarker = () => { marker.remove(); reveal.cancel(); };
+      motion.onfinish = removeMarker;
+      motion.oncancel = removeMarker;
+    }
+    lastPositions.current = nextPositions;
+    lastMinute.current = minute;
+  }, [minute, state.activity]);
+
+  function renderBeds(beds: BedPosition[]) {
+    return beds.map(bed => <BedBox key={bed.id} bed={bed} selected={selectedBed?.id === bed.id}
+      onSelect={() => setSelection({ kind: 'bed', id: bed.id })} />);
+  }
+
+  return (
+    <section className="spatial-panel" aria-labelledby="map-title">
+      <header className="spatial-heading">
+        <h2 id="map-title"><MapIcon size={19} aria-hidden="true" /> Plan du service</h2>
+        {onAlert ? <span className={`map-alert ${full ? 'danger' : 'warning'}`}><i />{full ? 'Saturation des lits' : 'Occupation ≥ 75 %'}</span>
+          : <span>Vue schématique</span>}
+      </header>
+      <div className="floor" ref={mapRef}>
+        <div className="map-entrance" ref={entranceRef}><ArrowDownRight size={17} aria-hidden="true" /> Entrée et tri</div>
+        <section className="map-waiting" aria-labelledby="waiting-room">
+          <div className="room-heading"><h3 id="waiting-room">Salle d’attente</h3><span>{positions.waiting.length}</span></div>
+          {positions.waiting.length ? <div className="waiting-patients">
+            {positions.waiting.slice(0, 8).map(patient => <button key={patient.id} type="button" data-patient-marker={patient.id} data-zone="waiting"
+              className={`waiting-patient patient-${patient.severity}`} aria-label={markerLabel(patient)}
+              aria-pressed={selection?.kind === 'patient' && selection.id === patient.id}
+              onClick={() => setSelection({ kind: 'patient', id: patient.id })}>
+              <UserRound size={13} aria-hidden="true" />{patient.id}
+            </button>)}
+            {positions.waiting.length > 8 && <span className="waiting-overflow">+{positions.waiting.length - 8}</span>}
+          </div> : <p>Aucun patient</p>}
+          <div className="waiting-benches" aria-hidden="true"><i /><i /></div>
+        </section>
+        <h3 className="consultation-heading">Boxes de consultation</h3>
+        <div className="box-row north" aria-label="Boxes, rangée nord">{renderBeds(positions.beds.slice(0, split))}</div>
+        <div className="map-corridor" ref={corridorRef}><Footprints size={15} aria-hidden="true" /><span>Circulation principale</span><ArrowRight size={17} aria-hidden="true" /></div>
+        <div className="box-row south" aria-label="Boxes, rangée sud">{renderBeds(positions.beds.slice(split))}</div>
+        <section className="map-exits" aria-label="Sorties du service">
+          <div className="exit-heading"><ArrowUpRight size={15} aria-hidden="true" /> Sorties</div>
+          <Exit title="Hospitalisation" Icon={Hospital} event={recentTransfer} baselineHour={state.baselineHour} />
+          <Exit title="Sortie et réorientation" Icon={DoorOpen} event={recentExit} baselineHour={state.baselineHour} />
+        </section>
+      </div>
+      <div className="map-footer">
+        <ul className="map-legend" aria-label="Légende des lits">
+          <li><i className="mark-free" />Disponible</li><li><i className="mark-consultation" />En consultation</li>
+          <li><i className="mark-boarding" />En attente de transfert</li>
+        </ul>
+        <div className="map-inspection"><BedSingle size={17} aria-hidden="true" /><SelectionDetails state={state} selection={selection} /></div>
+      </div>
+    </section>
+  );
+}
+
+export function ActivityTimeline({ state }: { state: SessionState }) {
+  const events = state.activity.filter(event => event.type !== 'arrival').slice(0, 5);
+  return (
+    <section className="panel activity-panel" aria-labelledby="activity-title">
+      <h2 id="activity-title">Derniers mouvements</h2>
+      {events.length ? <ol className="activity-list">
+        {events.map(event => <li key={`${event.minute}-${event.patientId}-${event.type}`}>
+          <i className={`event-${event.type}`} aria-hidden="true" />
+          <div><strong>{eventLabels[event.type]}</strong><span>Patient {event.patientId}{'bedId' in event ? ` · ${bedLabel(event.bedId)}` : ''}</span></div>
+          <time>{formatTime(event.minute * 60, state.baselineHour)}</time>
+        </li>)}
+      </ol> : <p className="empty-activity">Les mouvements apparaissent au démarrage.</p>}
+    </section>
+  );
+}

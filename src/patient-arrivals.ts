@@ -6,8 +6,13 @@ const patientProfiles = {
   standard: { duration: [8, 20], admissionRate: 0.1, redirectionRate: 0.25 },
 } as const;
 
+export type ArrivalInterval = readonly [minimumMinutes: number, maximumMinutes: number];
+
 /** Generate synthetic arrivals on demand. A fresh generator with the same seed replays them. */
-export function* generatePatientArrivals(seed: number): Generator<PatientArrival, void, void> {
+export function* generatePatientArrivals(
+  seed: number,
+  intervalAt: (minute: number) => ArrivalInterval = () => [1, 8],
+): Generator<PatientArrival, void, void> {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffff_ffff) {
     throw new RangeError('The seed must be an unsigned 32-bit integer.');
   }
@@ -34,6 +39,10 @@ export function* generatePatientArrivals(seed: number): Generator<PatientArrival
     }
 
     yield { id: `P${rank}`, minute, severity, consultationMinutes, outcome };
-    minute += 1 + Math.floor(random() * 8);
+    const [minimum, maximum] = intervalAt(minute);
+    if (!Number.isSafeInteger(minimum) || !Number.isSafeInteger(maximum) || minimum < 1 || maximum < minimum) {
+      throw new RangeError('The arrival interval must have positive, ordered integer bounds.');
+    }
+    minute += minimum + Math.floor(random() * (maximum - minimum + 1));
   }
 }

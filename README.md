@@ -14,9 +14,13 @@ npm run dev
 ```
 
 1. Choisis la vitesse **×240** et clique sur **Démarrer**. La simulation commence à 08:00 et une seconde réelle représente quatre minutes simulées à cette vitesse.
-2. Mets la simulation en pause pendant quelques secondes. L’heure et les chiffres doivent rester figés. Clique sur **Reprendre** pour les faire évoluer à nouveau.
+2. Mets la simulation en pause pendant quelques secondes. L’heure et le plan doivent rester figés. Sélectionne un lit pour voir le patient présent et l’heure de début de son état. Clique sur **Reprendre** pour suivre les nouveaux mouvements.
 3. Vérifie le journal des alertes. Le premier seuil de **75 %** apparaît à **08:23** avec **6 lits sur 8** occupés. Le premier seuil de **100 %** apparaît à **09:06** avec **8 lits sur 8** occupés.
 4. Clique sur **Arrêter** pour conserver l’état atteint. **Redémarrer** remet l’horloge à 08:00 et rejoue les mêmes arrivées synthétiques.
+
+La démo simule un pic d’arrivées entre 08:00 et 09:30, puis espace les arrivées en journée et le soir. Ces rythmes sont des hypothèses synthétiques de démonstration. La file continue d’évoluer selon les arrivées, la prise en charge et les transferts.
+
+Le plan est schématique. Chaque box affiche un lit attribué par le moteur. Un patient admis garde ce lit jusqu’au transfert. La chronologie permet de retrouver les mouvements visibles sur le plan.
 
 ## Vérifier le moteur en local
 

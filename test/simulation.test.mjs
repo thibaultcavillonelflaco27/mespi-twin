@@ -22,8 +22,18 @@ test('le cas de recette suit les priorités, le boarding et l’ordre des transf
   assert.deepEqual(first.snapshot.beds, { available: 0, inConsultation: 0, boarding: 2 });
   assert.equal(first.snapshot.doctorsAvailable, 1);
   assert.deepEqual(first.snapshot.waiting, { critical: 0, urgent: 2, standard: 1 });
+  assert.deepEqual(first.snapshot.positions.beds, [
+    { id: 1, occupant: { id: 'A', severity: 'standard', sinceMinute: 2, phase: 'boarding' } },
+    { id: 2, occupant: { id: 'C', severity: 'urgent', sinceMinute: 5, phase: 'boarding' } },
+  ]);
+  assert.deepEqual(first.snapshot.positions.waiting.map(({ id }) => id), ['D', 'E', 'B']);
 
   const second = simulation.advanceTo(7);
+  assert.equal(second.events.find(event => event.type === 'transfer').bedId, 1);
+  assert.deepEqual(second.snapshot.positions.beds, [
+    { id: 1, occupant: { id: 'D', severity: 'urgent', sinceMinute: 6, phase: 'consultation' } },
+    { id: 2, occupant: { id: 'C', severity: 'urgent', sinceMinute: 5, phase: 'boarding' } },
+  ]);
   assert.deepEqual(second.snapshot.metrics, {
     waitingMinutes: 13,
     boardingMinutes: 6,

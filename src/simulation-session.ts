@@ -1,24 +1,38 @@
-import { generatePatientArrivals } from './patient-arrivals.ts';
+import { generatePatientArrivals, type ArrivalInterval } from './patient-arrivals.ts';
 import { createSimulation } from './simulation.ts';
-import type { OccupancyAlert, SessionCommand, SessionState, SessionStatus, Speed } from './simulation-protocol.ts';
+import type { OccupancyAlert, PatientEvent, SessionCommand, SessionState, SessionStatus, Speed } from './simulation-protocol.ts';
 
 const capacity = { beds: 8, doctors: 6 };
 const baselineHour = 8;
 const demoSeed = 17;
 const alertHistoryLimit = 50;
+const activityHistoryLimit = 36;
+
+function demoArrivalInterval(minute: number): ArrivalInterval {
+  const minuteOfDay = (baselineHour * 60 + minute) % (24 * 60);
+  if (minuteOfDay >= 8 * 60 && minuteOfDay < 9 * 60 + 30) return [1, 8];
+  if (minuteOfDay >= 9 * 60 + 30 && minuteOfDay < 18 * 60) return [5, 12];
+  return [8, 15];
+}
 
 function* transferSlots() {
   for (let minute = 35; ; minute += 35) yield minute;
 }
 
 function newSimulation() {
-  return createSimulation({ ...capacity, arrivals: generatePatientArrivals(demoSeed), transferSlots: transferSlots() });
+  return createSimulation({
+    ...capacity,
+    arrivals: generatePatientArrivals(demoSeed, demoArrivalInterval),
+    transferSlots: transferSlots(),
+  });
 }
 
 export function createSession(now = () => performance.now()) {
   let engine = newSimulation();
   let snapshot = engine.getSnapshot();
   let alerts: OccupancyAlert[] = [];
+  let activity: PatientEvent[] = [];
+  let run = 0;
   let status: SessionStatus = 'ready';
   let speed: Speed = 60;
   let simulationMs = 0;
@@ -29,8 +43,10 @@ export function createSession(now = () => performance.now()) {
     snapshot = result.snapshot;
     for (const event of result.events) {
       if (event.type === 'occupancy-alert') alerts.unshift(event);
+      else activity.unshift(event);
     }
     alerts.length = Math.min(alerts.length, alertHistoryLimit);
+    activity.length = Math.min(activity.length, activityHistoryLimit);
   }
 
   function advanceClock() {
@@ -44,8 +60,8 @@ export function createSession(now = () => performance.now()) {
 
   function state(): SessionState {
     return {
-      status, speed, elapsedSeconds: Math.floor(simulationMs / 1_000), baselineHour,
-      capacity, snapshot, alerts: [...alerts],
+      run, status, speed, elapsedSeconds: Math.floor(simulationMs / 1_000), baselineHour,
+      capacity, snapshot, alerts: [...alerts], activity: [...activity],
     };
   }
 
@@ -60,8 +76,10 @@ export function createSession(now = () => performance.now()) {
         case 'start':
           if (status !== 'ready' && status !== 'stopped') return;
           engine = newSimulation();
+          run += 1;
           simulationMs = 0;
           alerts = [];
+          activity = [];
           status = 'running';
           advanceEngine();
           break;

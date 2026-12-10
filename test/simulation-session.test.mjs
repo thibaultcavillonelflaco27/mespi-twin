@@ -24,6 +24,7 @@ test('les commandes préservent l’heure à la pause et appliquent la nouvelle 
   assert.equal(restarted.elapsedSeconds, 0);
   assert.equal(restarted.speed, 120);
   assert.deepEqual(restarted.alerts, []);
+  assert.ok(restarted.activity.every(event => event.minute === 0));
 });
 
 test('la démo produit les deux seuils avec leurs heures et conserve le journal à la reconnexion', () => {
@@ -42,4 +43,22 @@ test('la démo produit les deux seuils avec leurs heures et conserve le journal 
   assert.equal(state.snapshot.beds.available, 0);
   assert.deepEqual(state.alerts.map(({ minute, threshold }) => [minute, threshold]), [[66, 100], [43, 75], [23, 75]]);
   assert.deepEqual(session.read(), state);
+  realMs = 17_500;
+  assert.deepEqual(session.read().activity.find(event => event.type === 'transfer'), {
+    type: 'transfer', minute: 70, patientId: 'P8', bedId: 1,
+  });
+});
+
+test('la file de la démo se résorbe après le pic du matin et reste résorbée en fin de soirée', () => {
+  let realMs = 0;
+  const session = createSession(() => realMs);
+  session.dispatch({ type: 'start' });
+
+  realMs = 66 * 1_000;
+  assert.equal(session.read().snapshot.beds.available, 0);
+
+  for (const minute of [893, 960]) {
+    realMs = minute * 1_000;
+    assert.deepEqual(session.read().snapshot.waiting, { critical: 0, urgent: 0, standard: 0 }, `minute ${minute}`);
+  }
 });
