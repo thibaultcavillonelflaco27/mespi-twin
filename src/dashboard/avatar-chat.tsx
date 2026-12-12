@@ -59,8 +59,8 @@ function placePanel(point: Point, { width, height }: Viewport) {
   };
 }
 
-export function AvatarChat({ avatar, voiceExpression, baselineHour, connected, open, onOpenChange }: {
-  avatar: AvatarState; voiceExpression: AvatarExpression | null; baselineHour: number;
+export function AvatarChat({ avatar, voiceExpression, baselineHour, run, connected, open, onOpenChange }: {
+  avatar: AvatarState; voiceExpression: AvatarExpression | null; baselineHour: number; run: number;
   connected: boolean; open: boolean; onOpenChange: (open: boolean) => void;
 }) {
   const [draft, setDraft] = useState('');
@@ -77,6 +77,7 @@ export function AvatarChat({ avatar, voiceExpression, baselineHour, connected, o
   const drag = useRef<{ id: number; origin: Point; start: Point; moved: boolean } | null>(null);
   const ignoreClick = useRef(false);
   const lastMessage = avatar.messages.at(-1)?.id;
+  const comparisonMessage = avatar.messages.filter(message => message.comparisonReady && message.run === run).at(-1);
   const expression = avatar.expression === 'accueil' ? 'accueil' : voiceExpression ?? avatar.expression;
   const disabled = !connected || sending || avatar.pending;
   const origin = clampLauncher(position ?? { x: viewport.width, y: viewport.height }, viewport);
@@ -203,10 +204,11 @@ export function AvatarChat({ avatar, voiceExpression, baselineHour, connected, o
           </article>}
           {avatar.messages.map(message => <article key={message.id}
             className={`avatar-message message-${message.role}${message.alert ? ` message-alert-${message.alert}` : ''}`}>
-            <header><strong>{message.role === 'user' ? 'Toi' : 'MESPI'}</strong>
-              <span>{message.scenario === 'reference' ? 'Référence' : 'Variante'} · <time>{formatTime(message.minute * 60, baselineHour)}</time></span>
+            <header><strong>{message.role === 'user' ? 'Toi' : message.forecast ? 'MESPI · Projection' : 'MESPI'}</strong>
+              <span><time>{formatTime(message.minute * 60, baselineHour)}</time></span>
             </header>
             <p>{message.text}</p>
+            {message === comparisonMessage && <a className="comparison-link" href="#comparaison" onClick={() => onOpenChange(false)}>Voir le résultat</a>}
           </article>)}
           {avatar.pending && <p className="avatar-typing">Je prépare la réponse…</p>}
         </div>

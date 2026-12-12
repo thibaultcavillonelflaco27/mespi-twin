@@ -1,14 +1,15 @@
 import { generatePatientArrivals, type ArrivalInterval } from './patient-arrivals.ts';
 import { createSimulation, type Simulation, type SimulationSnapshot } from './simulation.ts';
 import type {
-  OccupancyAlert, PatientEvent, Scenario, ScenarioResult, SessionCommand, SessionState, SessionStatus, Speed,
+  ComparisonState, OccupancyAlert, OccupancyForecast, PatientEvent, ScenarioResult, SessionCommand, SessionState, SessionStatus, Speed,
 } from './simulation-protocol.ts';
 
 const capacity = { beds: 8, doctors: 6 };
 const baselineHour = 8;
 const demoSeed = 17;
-const horizonMinute = 8 * 60;
+const comparisonHorizon = 60;
 const transferInterval = 35;
+const forecastHorizon = 30;
 const alertHistoryLimit = 50;
 const activityHistoryLimit = 36;
 
@@ -20,7 +21,8 @@ interface Run {
   elapsedMs: number;
   alerts: OccupancyAlert[];
   activity: PatientEvent[];
-  result: ScenarioResult | null;
+  comparison: ComparisonState | null;
+  projection?: { engine: Simulation; through: number; crossings: OccupancyForecast[] };
 }
 
 function demoArrivalInterval(minute: number): ArrivalInterval {
@@ -30,23 +32,84 @@ function demoArrivalInterval(minute: number): ArrivalInterval {
   return [8, 15];
 }
 
-function* transferSlots(scenario: Scenario) {
+function* transferSlots(extraMinute?: number) {
   for (let minute = transferInterval; ; minute += transferInterval) {
-    if (scenario === 'variant') yield minute - Math.ceil(transferInterval / 2);
+    if (extraMinute !== undefined && extraMinute > minute - transferInterval && extraMinute < minute) yield extraMinute;
     yield minute;
   }
 }
 
-function createRun(id: number, scenario: Scenario): Run {
-  const engine = createSimulation({
+function createEngine(extraTransferMinute?: number) {
+  return createSimulation({
     ...capacity,
     arrivals: generatePatientArrivals(demoSeed, demoArrivalInterval),
-    transferSlots: transferSlots(scenario),
+    transferSlots: transferSlots(extraTransferMinute),
   });
+}
+
+function createRun(id: number): Run {
+  const engine = createEngine();
   return {
     id, engine, snapshot: engine.getSnapshot(), status: 'ready', elapsedMs: 0,
-    alerts: [], activity: [], result: null,
+    alerts: [], activity: [], comparison: null,
   };
+}
+
+function forecastOccupancy(run: Run): SessionState['forecast'] {
+  const forecast: SessionState['forecast'] = { horizonMinutes: forecastHorizon, crossings: [] };
+  if (run.status === 'ready' || run.status === 'stopped') return forecast;
+
+  const minute = run.snapshot.minute;
+  const target = minute + forecastHorizon;
+  const projection = run.projection ??= { engine: createEngine(), through: -1, crossings: [] };
+  if (target > projection.through) {
+    projection.crossings = projection.crossings.filter(crossing => crossing.minute > minute);
+    for (const event of projection.engine.advanceTo(target).events) {
+      if (event.type === 'occupancy-alert' && event.minute > minute) {
+        const { minute, threshold, occupied } = event;
+        projection.crossings.push({ minute, threshold, occupied });
+      }
+    }
+    projection.through = target;
+  }
+
+  const occupied = capacity.beds - run.snapshot.beds.available;
+  for (const crossing of projection.crossings) {
+    if (occupied >= Math.ceil(capacity.beds * crossing.threshold / 100)) continue;
+    if (!forecast.crossings.some(item => item.threshold === crossing.threshold)) forecast.crossings.push(crossing);
+  }
+  return forecast;
+}
+
+function projectWindow(engine: Simulation, startMinute: number, endMinute: number) {
+  let { snapshot } = engine.advanceTo(startMinute);
+  const initial = snapshot.metrics;
+  let saturatedMinutes = 0;
+  let transferOpportunity: number | undefined;
+  for (let minute = startMinute + 1; minute <= endMinute; minute += 1) {
+    if (snapshot.beds.available === 0) saturatedMinutes += 1;
+    if (transferOpportunity === undefined && snapshot.beds.boarding > 0 && minute % transferInterval !== 0) {
+      transferOpportunity = minute;
+    }
+    ({ snapshot } = engine.advanceTo(minute));
+  }
+  const metrics: ScenarioResult = {
+    waitingMinutes: snapshot.metrics.waitingMinutes - initial.waitingMinutes,
+    boardingMinutes: snapshot.metrics.boardingMinutes - initial.boardingMinutes,
+    transfers: snapshot.metrics.transfers - initial.transfers,
+    saturatedMinutes,
+  };
+  return { metrics, transferOpportunity };
+}
+
+function compareTransfer(run: Run): ComparisonState {
+  const startMinute = run.snapshot.minute;
+  const endMinute = startMinute + comparisonHorizon;
+  const reference = projectWindow(createEngine(), startMinute, endMinute);
+  const nextMinute = startMinute + 1;
+  const extraTransferMinute = reference.transferOpportunity ?? (nextMinute % transferInterval === 0 ? nextMinute + 1 : nextMinute);
+  const variant = projectWindow(createEngine(extraTransferMinute), startMinute, endMinute);
+  return { startMinute, endMinute, extraTransferMinute, reference: reference.metrics, variant: variant.metrics };
 }
 
 function advanceEngine(run: Run, minute: number) {
@@ -65,50 +128,27 @@ function advanceRun(run: Run, simulatedMs: number) {
   run.elapsedMs += simulatedMs;
   const target = Math.floor(run.elapsedMs / 60_000);
 
-  // Capture the exact horizon even if a clock update jumps across it.
-  if (!run.result && target >= horizonMinute) {
-    advanceEngine(run, horizonMinute);
-    run.result = { ...run.snapshot.metrics };
-  }
   if (target > run.snapshot.minute) advanceEngine(run, target);
 }
 
 export function createSession(now = () => performance.now()) {
   let nextRunId = 0;
-  let reference = createRun(nextRunId++, 'reference');
-  let variant: Run | undefined;
-  let scenario: Scenario = 'reference';
+  let run = createRun(nextRunId++);
   let speed: Speed = 60;
   let lastSample = now();
-
-  function startRun(kind: Scenario) {
-    const run = createRun(nextRunId++, kind);
-    run.status = 'running';
-    advanceEngine(run, 0);
-    return run;
-  }
-
-  function selectedRun() {
-    return scenario === 'variant' ? variant! : reference;
-  }
 
   function advanceClock() {
     const sample = now();
     const simulatedMs = (sample - lastSample) * speed;
-    advanceRun(reference, simulatedMs);
-    if (variant) advanceRun(variant, simulatedMs);
+    advanceRun(run, simulatedMs);
     lastSample = sample;
   }
 
   function state(): SessionState {
-    const { id, status, elapsedMs, snapshot, alerts, activity } = selectedRun();
+    const { id, status, elapsedMs, snapshot, alerts, activity, comparison } = run;
     return {
-      run: id, scenario, status, speed, elapsedSeconds: Math.floor(elapsedMs / 1_000), baselineHour,
-      capacity, snapshot, alerts: [...alerts], activity: [...activity],
-      comparison: {
-        horizonMinute, transferInterval, hasVariant: variant !== undefined,
-        reference: reference.result, variant: variant?.result ?? null,
-      },
+      run: id, status, speed, elapsedSeconds: Math.floor(elapsedMs / 1_000), baselineHour,
+      capacity, snapshot, alerts: [...alerts], activity: [...activity], forecast: forecastOccupancy(run), comparison,
     };
   }
 
@@ -119,16 +159,12 @@ export function createSession(now = () => performance.now()) {
     },
     dispatch(command: SessionCommand): SessionState | undefined {
       advanceClock();
-      const run = selectedRun();
       switch (command.type) {
         case 'start':
           if (run.status !== 'ready' && run.status !== 'stopped') return;
-          if (scenario === 'reference') {
-            reference = startRun('reference');
-            variant = undefined;
-          } else {
-            variant = startRun('variant');
-          }
+          run = createRun(nextRunId++);
+          run.status = 'running';
+          advanceEngine(run, 0);
           break;
         case 'pause':
           if (run.status !== 'running') return;
@@ -143,13 +179,8 @@ export function createSession(now = () => performance.now()) {
           run.status = 'stopped';
           break;
         case 'launch-variant':
-          if (!reference.result || variant) return;
-          variant = startRun('variant');
-          scenario = 'variant';
-          break;
-        case 'view-scenario':
-          if (command.scenario === 'variant' && !variant) return;
-          scenario = command.scenario;
+          if (run.status !== 'running' && run.status !== 'paused') return;
+          run.comparison = compareTransfer(run);
           break;
         case 'speed':
           speed = command.speed;

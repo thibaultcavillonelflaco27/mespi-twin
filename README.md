@@ -24,19 +24,15 @@ Le plan est schématique. Chaque box affiche un lit attribué par le moteur. Un 
 
 ## Tester la comparaison
 
-1. Sur une exécution de référence, choisis **×1920** et clique sur **Démarrer**. À cette vitesse, huit heures simulées prennent environ quinze secondes.
-2. Ouvre **Voir le comparatif**. Quand la référence atteint **16:00**, écris **« Propose une variante »**, puis **« Lance la variante »** dans le chat. La variante repart à 08:00 avec les mêmes arrivées. Elle conserve tous les créneaux de référence et en ajoute un à mi-intervalle.
-3. Quand la variante atteint à son tour **16:00**, vérifie les valeurs ci-dessous. Les deux bilans restent figés après 16:00. Les boutons **Référence** et **Variante** permettent d’afficher l’horloge et le plan de chaque exécution.
+1. Démarre la simulation. La mascotte peut proposer de tester un créneau supplémentaire lors d’une alerte prédictive. Tu peux aussi écrire **« Propose une variante »** dans le chat.
+2. Écris **« Lance la variante »** pendant la simulation ou en pause. Le moteur compare immédiatement les 60 prochaines minutes simulées avec les mêmes arrivées, en ajoutant un seul créneau dans la variante.
+3. Clique sur **Voir le résultat** dans la réponse de la mascotte. Le tableau indique l’heure du créneau et les écarts de saturation, d’attente avant consultation, d’attente de transfert et de nombre de transferts.
 
-| Indicateur à 16:00 | Référence | Variante |
-| --- | ---: | ---: |
-| Attente cumulée avant consultation | 1 224 min | 1 min |
-| Temps cumulé en *boarding* | 2 256 min | 406 min |
-| Transferts effectués | 12 | 18 |
+Pour reproduire le cas de recette, mets la simulation en pause pendant la minute **08:36** et lance le test. De 08:36 à 09:36, le créneau de 08:55 ramène la durée de saturation de **2 à 0 min** et l’attente cumulée de transfert de **143 à 102 min**. L’attente avant consultation est de **1 min** dans les deux cas. Les transferts passent de **1 à 2**.
 
 ## Tester la mascotte et le chat
 
-La mascotte fait coucou jusqu’à ton premier message. Fais-la glisser pour la placer sur l’écran, puis clique dessus pour ouvrir le fil. Démarre la simulation et demande **« Pourquoi la file s’allonge ? »** ou **« Combien de lits sont occupés ? »**. Les réponses et les annonces du chat comportent le scénario et l’heure simulée utilisés. La mascotte adopte une expression de vigilance à 75 % d’occupation et une expression de saturation à 100 %.
+La mascotte fait coucou jusqu’à ton premier message. Fais-la glisser pour la placer sur l’écran, puis clique dessus pour ouvrir le fil. Démarre la simulation et demande **« Pourquoi la file s’allonge ? »** ou **« Combien de lits sont occupés ? »**. Les réponses et les annonces du chat comportent l’heure simulée utilisée. La mascotte adopte une expression de vigilance à 75 % d’occupation et une expression de saturation à 100 %.
 
 Le mode local répond aux questions courantes sans clé, comme **« Combien de personnes patientent ? »**, **« Qui occupe le lit 06 ? »** ou **« Où est le patient P7 ? »**. Une relance comme **« Et maintenant ? »** reprend le dernier sujet reconnu dans l’exécution affichée. Pour reconnaître davantage de formulations, copie `.env.example` vers `.env.local`, configure `MESPI_MISTRAL_API_KEY`, puis redémarre le serveur. Seules les questions que le mode local ne reconnaît pas sont transmises à Mistral pour déterminer leur sujet. Les chiffres des réponses proviennent toujours du moteur.
 
@@ -62,8 +58,8 @@ npm run build
 
 1. Démarrer la simulation et observer les files, les médecins disponibles et l’occupation des lits. Le tableau de bord signale les seuils de 75 % et de 100 %.
 2. Mettre la simulation en pause et demander à l’avatar pourquoi la file s’allonge. Il répond par écrit et à l’oral à partir des chiffres affichés. Un patient admis peut continuer à occuper un lit aux urgences en attendant son transfert, une situation appelée *boarding*.
-3. Accepter une proposition de capacité de transfert en écrivant **« Lance la variante »**. Le moteur rejoue les mêmes arrivées et caractéristiques des patients avec la capacité proposée.
-4. Comparer les deux exécutions au même instant simulé en examinant le temps cumulé d’attente avant consultation, le temps cumulé en *boarding* et le nombre de transferts effectués.
+3. Quand la mascotte prévoit une saturation, accepter son test en écrivant **« Lance la variante »**.
+4. Afficher le comparatif de l’heure qui suit et repérer les effets du créneau sur la saturation, les files et les transferts.
 
 ## Documentation
 

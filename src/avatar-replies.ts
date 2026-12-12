@@ -118,10 +118,9 @@ export function explainState(intent: AvatarSubject, state: SessionState) {
       return `Dernier mouvement à ${formatTime(latest.minute * 60, baselineHour)} : ${labels[latest.type].toLowerCase()} du patient ${latest.patientId}${bed}.`;
     }
     case 'comparison': {
-      const { reference, variant, horizonMinute } = comparison;
-      const horizon = formatTime(horizonMinute * 60, baselineHour);
-      if (!reference || !variant) return `Le comparatif fige les résultats à ${horizon}. ${reference ? 'Le bilan de référence est disponible.' : 'La référence doit encore atteindre cette heure.'} ${comparison.hasVariant ? 'La variante doit aussi atteindre cette heure.' : 'Tu peux me demander de proposer une variante.'}`;
-      return `À ${horizon}, le temps cumulé d’attente passe de ${reference.waitingMinutes} à ${variant.waitingMinutes} min, le temps cumulé en boarding de ${reference.boardingMinutes} à ${variant.boardingMinutes} min, et les transferts de ${reference.transfers} à ${variant.transfers}.`;
+      if (!comparison) return 'Tu peux me demander de proposer une variante pour comparer les effets d’un créneau supplémentaire sur la prochaine heure simulée.';
+      const { reference, variant, startMinute, endMinute } = comparison;
+      return `De ${clock(startMinute)} à ${clock(endMinute)}, le test fait passer le temps avec tous les lits occupés de ${reference.saturatedMinutes} à ${variant.saturatedMinutes} min, l’attente cumulée avant consultation de ${reference.waitingMinutes} à ${variant.waitingMinutes} min et l’attente de transfert de ${reference.boardingMinutes} à ${variant.boardingMinutes} min.`;
     }
     default:
       return 'Cette question sort du périmètre des données simulées, ou je ne l’ai pas comprise. Tu peux préciser ce que tu veux regarder, par exemple le délai avant consultation ou le dernier transfert.';

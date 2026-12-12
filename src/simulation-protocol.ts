@@ -3,26 +3,24 @@ import type { SimulationEvent, SimulationSnapshot } from './simulation.ts';
 export const speeds = [1, 30, 60, 120, 240, 1_920] as const;
 export type Speed = (typeof speeds)[number];
 export type SessionStatus = 'ready' | 'running' | 'paused' | 'stopped';
-export type Scenario = 'reference' | 'variant';
 export type SessionCommand =
   | { type: 'start' | 'pause' | 'resume' | 'stop' | 'launch-variant' }
-  | { type: 'speed'; speed: Speed }
-  | { type: 'view-scenario'; scenario: Scenario };
+  | { type: 'speed'; speed: Speed };
 export type OccupancyAlert = Extract<SimulationEvent, { type: 'occupancy-alert' }>;
+export type OccupancyForecast = Pick<OccupancyAlert, 'minute' | 'threshold' | 'occupied'>;
 export type PatientEvent = Exclude<SimulationEvent, OccupancyAlert>;
-export type ScenarioResult = SimulationSnapshot['metrics'];
+export type ScenarioResult = SimulationSnapshot['metrics'] & { saturatedMinutes: number };
 
 export interface ComparisonState {
-  horizonMinute: number;
-  transferInterval: number;
-  hasVariant: boolean;
-  reference: ScenarioResult | null;
-  variant: ScenarioResult | null;
+  startMinute: number;
+  endMinute: number;
+  extraTransferMinute: number;
+  reference: ScenarioResult;
+  variant: ScenarioResult;
 }
 
 export interface SessionState {
   run: number;
-  scenario: Scenario;
   status: SessionStatus;
   speed: Speed;
   elapsedSeconds: number;
@@ -30,8 +28,9 @@ export interface SessionState {
   capacity: { beds: number; doctors: number };
   snapshot: SimulationSnapshot;
   alerts: OccupancyAlert[];
+  forecast: { horizonMinutes: number; crossings: OccupancyForecast[] };
   activity: PatientEvent[];
-  comparison: ComparisonState;
+  comparison: ComparisonState | null;
 }
 
 export type AvatarExpression = 'accueil' | 'calme' | 'observation' | 'parole' | 'vigilance' | 'saturation';
@@ -40,9 +39,11 @@ export interface ChatMessage {
   id: number;
   role: 'user' | 'avatar';
   text: string;
-  scenario: Scenario;
+  run: number;
   minute: number;
   alert?: 75 | 100;
+  forecast?: OccupancyForecast;
+  comparisonReady?: true;
   textOnly?: true;
 }
 

@@ -9,6 +9,8 @@ type VoiceChoice = { voiceURI: string; name: string; source: 'browser' | 'mac'; 
 export function useAvatarVoice(dashboard: DashboardState | undefined) {
   const avatar = dashboard?.avatar;
   const status = dashboard?.status;
+  const minute = dashboard?.snapshot.minute;
+  const run = dashboard?.run;
   const [speech] = useState(browserSpeech);
   const [native] = useState(() => typeof Audio === 'function' ? macosAudio() : undefined);
   const [state, setState] = useState<VoiceState>({ enabled: !!(speech || native), expression: null });
@@ -42,8 +44,8 @@ export function useAvatarVoice(dashboard: DashboardState | undefined) {
   }, [choice]);
 
   useEffect(() => {
-    if (avatar && status) player?.sync(avatar, status);
-  }, [avatar, status, player]);
+    if (avatar && status && run !== undefined && minute !== undefined) player?.sync(avatar, status, { minute, run });
+  }, [avatar, status, minute, run, player]);
 
   useEffect(() => {
     if (!player) return;

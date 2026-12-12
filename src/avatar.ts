@@ -1,17 +1,20 @@
 import { explainState, isFollowUp, localIntent, normalizeMessage, waitingCount, type AvatarSubject, type Intent } from './avatar-replies.ts';
-import type { AvatarExpression, AvatarState, ChatMessage, Scenario, SessionState } from './simulation-protocol.ts';
+import type { AvatarExpression, AvatarState, ChatMessage, SessionState } from './simulation-protocol.ts';
 import { formatTime } from './simulation-time.ts';
 
 export type IntentProvider = (question: string) => Promise<Intent | undefined>;
 const alertSpacingMs = 15_000;
+const forecastSpacingMs = 30_000;
+const forecastGapMs = 4_000;
 
 export function createAvatar(classify?: IntentProvider, now = () => performance.now()) {
   const conversationId = crypto.randomUUID();
   const messages: ChatMessage[] = [];
-  const observations = new Map<Scenario, {
+  let latestObservation: {
     run: number; lastAlert: number; blocked: boolean; announced: Partial<Record<75 | 100 | 'blocked', number>>;
+    forecastAnnounced: Partial<Record<75 | 100, { minute: number; wallTime: number }>>;
     recent?: { threshold: 75 | 100; until: number };
-  }>();
+  } | undefined;
   let nextId = 0;
   let hasUserMessage = false;
   let pending = false;
@@ -20,17 +23,14 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
   let topic: { run: number; intent: AvatarSubject } | undefined;
 
   function append(role: ChatMessage['role'], text: string, state: SessionState, minute = state.snapshot.minute,
-    options: Pick<ChatMessage, 'alert' | 'textOnly'> = {}) {
-    messages.push({ id: ++nextId, role, text, scenario: state.scenario, minute, ...options });
+    options: Pick<ChatMessage, 'alert' | 'forecast' | 'textOnly' | 'comparisonReady'> = {}) {
+    messages.push({ id: ++nextId, role, text, run: state.run, minute, ...options });
     if (messages.length > 100) messages.shift();
   }
 
   function observe(state: SessionState) {
-    let observation = observations.get(state.scenario);
-    if (observation?.run !== state.run) {
-      observation = { run: state.run, lastAlert: -1, blocked: false, announced: {} };
-      observations.set(state.scenario, observation);
-    }
+    const observation = latestObservation?.run === state.run ? latestObservation
+      : (latestObservation = { run: state.run, lastAlert: -1, blocked: false, announced: {}, forecastAnnounced: {} });
     const wallTime = now();
     const elapsedSince = (threshold: 75 | 100 | 'blocked') => wallTime - (observation.announced[threshold] ?? -Infinity);
     const fresh = state.alerts.filter(alert => alert.minute > observation.lastAlert);
@@ -52,13 +52,30 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
       observation.announced.blocked = wallTime;
     }
     observation.blocked = blocked;
+
+    if (state.status !== 'running') return;
+    const announced = observation.forecastAnnounced;
+    if (wallTime - Math.max(announced[75]?.wallTime ?? -Infinity, announced[100]?.wallTime ?? -Infinity) < forecastGapMs) return;
+    const candidates = state.forecast.crossings.filter(crossing => {
+      const previous = announced[crossing.threshold];
+      return !previous || (crossing.minute > previous.minute && wallTime - previous.wallTime >= forecastSpacingMs);
+    });
+    const forecast = candidates.find(crossing => crossing.threshold === 100) ?? candidates[0];
+    if (!forecast) return;
+    const time = formatTime(forecast.minute * 60, state.baselineHour);
+    const risk = forecast.threshold === 100
+      ? 'tous les lits pourraient être occupés'
+      : 'le seuil de 75 % d’occupation pourrait être atteint';
+    const offer = proposalRun !== state.run && !state.comparison ? ` ${propose(state)}` : '';
+    append('avatar', `Attention, si la simulation continue ainsi, ${risk} vers ${time}.${offer}`, state, state.snapshot.minute, { forecast });
+    announced[forecast.threshold] = { minute: forecast.minute, wallTime };
   }
 
   function expression(state: SessionState): AvatarExpression {
     if (!hasUserMessage) return 'accueil';
     if (pending) return 'observation';
     if (now() < speakingUntil) return 'parole';
-    const recent = observations.get(state.scenario)?.recent;
+    const recent = latestObservation?.recent;
     const activeAlert = recent && now() < recent.until ? recent.threshold : undefined;
     const occupied = state.capacity.beds - state.snapshot.beds.available;
     if (occupied === state.capacity.beds || activeAlert === 100) return 'saturation';
@@ -67,23 +84,21 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
   }
 
   function propose(state: SessionState) {
-    if (state.comparison.hasVariant) return 'La variante a déjà été lancée. Tu peux consulter son plan ou me demander ce que montre le comparatif.';
-    if (state.status === 'ready') return 'Démarre la simulation de référence, puis je pourrai te proposer une variante.';
+    if (state.status !== 'running' && state.status !== 'paused') return 'Démarre la simulation pour que je puisse te proposer une variante.';
     proposalRun = state.run;
-    const horizon = formatTime(state.comparison.horizonMinute * 60, state.baselineHour);
-    return `Je te propose d’ajouter un créneau de transfert à mi-intervalle des créneaux existants et de conserver les mêmes arrivées. ${state.comparison.reference ? 'Écris' : `Quand la référence atteint ${horizon}, écris`} « Lance la variante » pour la lancer.`;
+    return 'On peut tester un créneau de transfert supplémentaire. Écris « Lance la variante » pour comparer l’effet sur l’heure qui vient.';
   }
 
   function confirm(state: SessionState, launch: (referenceRun: number) => SessionState | undefined) {
-    if (state.comparison.hasVariant) return 'La variante est déjà lancée. Tu retrouveras ses résultats dans le comparatif.';
-    if (state.scenario !== 'reference' || proposalRun !== state.run) return 'Demande-moi de proposer une variante pour cette simulation.';
-    if (!state.comparison.reference) {
-      const horizon = formatTime(state.comparison.horizonMinute * 60, state.baselineHour);
-      return `La référence doit d’abord atteindre ${horizon}. Tu pourras ensuite confirmer la proposition.`;
-    }
-    if (!launch(state.run)) return 'La situation a changé entre-temps. Demande-moi une nouvelle proposition.';
+    if (proposalRun !== state.run) return { text: state.comparison
+      ? 'Le dernier résultat est dans le comparatif. Demande-moi une nouvelle variante pour refaire le test.'
+      : 'Demande-moi de proposer une variante pour cette simulation.' };
+    const result = launch(state.run)?.comparison;
+    if (!result) return { text: 'Le test est disponible pendant la simulation ou en pause.' };
     proposalRun = undefined;
-    return 'La variante est lancée. Elle repart à 08:00 avec les mêmes arrivées et davantage de créneaux de transfert.';
+    const start = formatTime(result.startMinute * 60, state.baselineHour);
+    const end = formatTime(result.endMinute * 60, state.baselineHour);
+    return { text: `Le comparatif est prêt. Il montre ce qui se passerait de ${start} à ${end}, avec et sans créneau supplémentaire.`, comparisonReady: true as const };
   }
 
   return {
@@ -106,8 +121,11 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
         const normalized = normalizeMessage(question);
         let reply: string;
         let textOnly = false;
+        let comparisonReady: true | undefined;
         if (/^(lance|lancer) la variante( s il te plait)?$/.test(normalized)) {
-          reply = confirm(state, launch);
+          const confirmation = confirm(state, launch);
+          reply = confirmation.text;
+          comparisonReady = confirmation.comparisonReady;
         } else {
           let intent = localIntent(normalized);
           if (intent === 'unknown' && isFollowUp(normalized)) {
@@ -120,7 +138,7 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
           textOnly = intent === 'unknown';
           reply = intent === 'proposal' ? propose(state) : explainState(intent, state);
         }
-        append('avatar', reply, state, state.snapshot.minute, textOnly ? { textOnly: true } : {});
+        append('avatar', reply, state, state.snapshot.minute, { textOnly: textOnly ? true : undefined, comparisonReady });
         if (!textOnly) speakingUntil = now() + 2_000;
       } finally {
         pending = false;

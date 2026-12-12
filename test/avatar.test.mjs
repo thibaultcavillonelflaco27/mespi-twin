@@ -53,37 +53,53 @@ test('un modèle lent laisse apparaître l’observation et un échec revient au
   assert.equal(mascot.speechText(conversationId, answer.id), answer.text);
 });
 
-test('une proposition appartient à une exécution et une confirmation la lance une seule fois', async () => {
+test('la mascotte prévient avant les deux seuils et espace les projections répétées', () => {
+  let time = 0;
+  const session = createSession(() => time);
+  const mascot = createAvatar(undefined, () => time);
+  const read = () => mascot.read(session.read());
+  const forecasts = () => read().messages.filter(message => message.forecast);
+  session.dispatch({ type: 'speed', speed: 240 });
+  session.dispatch({ type: 'start' });
+
+  assert.match(forecasts()[0].text, /75 %.*pourrait être atteint vers 08:23/);
+  assert.equal(forecasts()[0].minute, 0);
+  time = 9_000;
+  assert.match(forecasts().at(-1).text, /tous les lits pourraient être occupés vers 09:06/);
+  assert.equal(forecasts().at(-1).minute, 36);
+  assert.deepEqual(forecasts().map(message => message.forecast.threshold), [75, 100]);
+  time = 16_500;
+  assert.equal(read().messages.at(-1).alert, 100);
+});
+
+test('une alerte propose un test que la confirmation exécute une seule fois', async () => {
   let time = 0;
   const session = createSession(() => time);
   const mascot = createAvatar(undefined, () => time);
   let launches = 0;
-  const launch = () => {
+  const message = text => mascot.submit(text, session.read(), () => {
     launches += 1;
     return session.dispatch({ type: 'launch-variant' });
-  };
-  const message = text => mascot.submit(text, session.read(), launch);
-  const answer = () => mascot.read(session.read()).messages.at(-1).text;
+  });
+  const answer = () => mascot.read(session.read()).messages.at(-1);
 
+  await message('Lance la variante');
+  assert.match(answer().text, /Demande-moi de proposer/);
   session.dispatch({ type: 'start' });
+  assert.match(answer().text, /Lance la variante/);
+  time = 36_000;
   await message('Lance la variante');
-  assert.match(answer(), /Demande-moi de proposer/);
-  await message('Propose une variante');
+  assert.match(answer().text, /comparatif est prêt.*08:36 à 09:36/);
+  assert.equal(answer().comparisonReady, true);
   await message('Lance la variante');
-  assert.match(answer(), /doit d’abord atteindre 16:00/);
-  assert.equal(launches, 0);
-
-  session.dispatch({ type: 'stop' });
-  session.dispatch({ type: 'start' });
-  time = 480_000;
-  await message('Lance la variante');
-  assert.match(answer(), /Demande-moi de proposer/);
-  await message('Propose une variante');
-  await message('Lance la variante');
-  assert.equal(session.read().scenario, 'variant');
-  await message('Lance la variante');
-  assert.match(answer(), /déjà lancée/);
+  assert.match(answer().text, /dernier résultat/);
   assert.equal(launches, 1);
+
+  session.dispatch({ type: 'pause' });
+  await message('Propose une variante');
+  await message('Lance la variante');
+  assert.equal(session.read().status, 'paused');
+  assert.equal(launches, 2);
 });
 
 test('le chat local comprend des questions naturelles et les relances sur le même sujet', async () => {

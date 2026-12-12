@@ -122,6 +122,21 @@ function Situation({ state }: { state: SessionState }) {
         <div><dt>Urgent</dt><dd>{waiting.urgent}</dd></div>
         <div><dt>Standard</dt><dd>{waiting.standard}</dd></div>
       </dl>
+      {state.forecast.crossings.length > 0 && (
+        <div className="capacity-note">
+          <CircleAlert size={16} aria-hidden="true" />
+          <div>
+            <strong>Projection à {state.forecast.horizonMinutes} min</strong>
+            <ul>
+              {state.forecast.crossings.map(crossing => (
+                <li key={crossing.threshold}>
+                  {crossing.threshold} % d’occupation possibles vers {formatTime(crossing.minute * 60, state.baselineHour)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
       {beds.available === 0 && doctorsAvailable > 0 && beds.boarding > 0 && (
         <p className="capacity-note"><CircleAlert size={16} aria-hidden="true" /><span>Des médecins sont libres, mais tous les lits sont occupés. Les patients en attente de transfert en occupent {beds.boarding}.</span></p>
       )}
@@ -201,7 +216,7 @@ function Dashboard() {
         {state ? (
           <>
             <SimulationControls state={state} disabled={!connected || busy} send={sendSimulationCommand} />
-            <ScenarioNavigation state={state} disabled={!connected || busy} send={send} />
+            <ScenarioNavigation />
             <div className="workspace">
               <ServiceMap key={state.run} state={state} />
               <aside className="operational-sidebar" aria-label="Suivi du service">
@@ -211,7 +226,7 @@ function Dashboard() {
             </div>
             <ScenarioComparison state={state} onOpenChat={() => setChatOpen(true)} />
             <AlertsPanel alerts={state.alerts} baselineHour={state.baselineHour} />
-            <AvatarChat avatar={state.avatar} voiceExpression={voice.expression} baselineHour={state.baselineHour} connected={connected}
+            <AvatarChat avatar={state.avatar} voiceExpression={voice.expression} baselineHour={state.baselineHour} run={state.run} connected={connected}
               open={chatOpen} onOpenChange={setChatOpen} />
           </>
         ) : <p className="loading" role="status">Chargement du tableau de bord…</p>}

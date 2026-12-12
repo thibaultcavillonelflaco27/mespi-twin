@@ -32,25 +32,27 @@ Le tableau de bord réunit l'heure simulée, la file avant consultation par grav
 
 ## Avatar conversationnel et alertes
 
-L'utilisateur écrit à l'avatar dans le fil de conversation. L'avatar affiche et lit à voix haute le même message, qu'il s'agisse d'une réponse ou d'une intervention spontanée. Un contrôle permet de couper le son. Le fil reste consultable pendant la session et conserve les questions, les réponses, les annonces spontanées et les variantes validées. Les messages de l'avatar sont associés à leur scénario et à l'heure simulée pertinente.
+L'utilisateur écrit à l'avatar dans le fil de conversation. L'avatar affiche et lit à voix haute le même message, qu'il s'agisse d'une réponse ou d'une intervention spontanée. Un contrôle permet de couper le son. Le fil reste consultable pendant la session et conserve les questions, les réponses, les annonces spontanées et les variantes validées. Les messages de l'avatar sont horodatés selon l'heure simulée pertinente.
 
 Le moteur applique les règles, calcule les indicateurs et déclenche les alertes. Le franchissement de **75 % d'occupation des lits** déclenche un avertissement. L'atteinte de **100 %** déclenche une alerte même si personne n'attend encore une consultation. Si les deux seuils sont franchis au même instant, seule l'occupation complète est annoncée. Chaque seuil se réactive lorsque l'occupation repasse en dessous. Les alertes du moteur s'affichent immédiatement sur le tableau de bord.
 
 L'avatar annonce les alertes et peut intervenir de lui-même lorsqu'il observe un changement qu'il juge pertinent. Il reçoit l'état courant, les changements récents et ses interventions précédentes pour éviter les répétitions. Ses explications portent sur les files, les ressources et les effets des variantes à l'échelle du service, à partir des chiffres et événements fournis par le moteur. Il indique quand une information est indisponible. Si une annonce arrive après l'événement, elle précise l'heure simulée à laquelle celui-ci s'est produit. Le texte d'une réponse s'affiche dès qu'il est disponible et la lecture audio peut suivre.
 
+Une projection à 30 minutes simulées estime les prochains franchissements de 75 % et 100 % d'occupation. Elle utilise les mêmes règles et événements synthétiques que le scénario affiché, dans une exécution indépendante de l'horloge du tableau de bord. La mascotte peut annoncer le risque et son heure projetée avant le franchissement. Le tableau de bord affiche les projections près de l'occupation actuelle et consigne les franchissements constatés dans le journal d'alertes.
+
 ## Variantes et comparaison
 
-L'avatar peut proposer une variante chiffrée, par exemple ajouter deux créneaux de transfert par heure. Il choisit les paramètres de la variante et l'utilisateur la valide en écrivant **« Lance la variante »** dans le fil. Le moteur lance alors la variante et applique les valeurs proposées.
+Lors d’une projection d’occupation, l’avatar peut proposer de tester un créneau de transfert supplémentaire. L’utilisateur peut aussi lui demander une proposition. Il valide en écrivant **« Lance la variante »** pendant que la simulation tourne ou pendant une pause.
 
-La variante repart du même état initial. Le moteur réutilise la graine enregistrée pour générer les mêmes arrivées, gravités, durées de consultation et issues de prise en charge. La variante de soutenance modifie uniquement la capacité de transfert vers l'hospitalisation. Le nombre de lits et de médecins aux urgences est identique dans les deux exécutions. La variante se déroule à l'écran avec sa propre horloge et le bilan de référence reste consultable.
+Le moteur compare deux trajectoires sur les 60 prochaines minutes simulées à partir de l’état au moment de la confirmation. Les trajectoires partagent les mêmes arrivées, gravités, durées et issues. La variante ajoute un créneau, placé dès qu’un patient est en attente de transfert dans la projection de référence si l’occasion se présente sur la période. Le service principal conserve sa trajectoire et son horloge.
 
-Les deux exécutions sont comparées au même point de mesure, fixé à l'avance, par exemple après huit heures simulées. Le tableau de bord affiche côte à côte le temps cumulé d'attente avant consultation, le temps cumulé en *boarding* et le nombre de transferts effectués. Les temps cumulés incluent l'attente déjà écoulée des patients encore présents au point de mesure. Le bilan reste figé après ce point, tandis que le service continue à générer des arrivées et à évoluer. L'avatar peut commenter le comparatif de sa propre initiative ou à la demande de l'utilisateur.
+Le comparatif indique l’heure du créneau et affiche immédiatement le temps avec tous les lits occupés, les temps cumulés avant consultation et en attente de transfert, ainsi que le nombre de transferts. Les compteurs portent sur la période projetée. L’utilisateur peut demander un nouveau test à mesure que la situation évolue.
 
 ## Préparation de la soutenance
 
 Le scénario principal montre des arrivées qui font monter l'occupation, des créneaux de transfert rares pendant l'accumulation des admissions et une comparaison avec une capacité de transfert accrue. L'équipe répète une exécution reproductible qui atteint les deux seuils. Elle peut réutiliser une graine déjà testée, les événements restant générés pendant l'exécution. Le rapport documente les hypothèses relatives aux arrivées, à la gravité, aux durées de consultation et aux admissions.
 
-Un petit cas de recette calculable à la main vérifie qu'un patient admis conserve son lit lorsqu'aucun créneau n'est disponible et que son transfert libère le lit. L'équipe contrôle les heures de transfert, le franchissement des seuils, les trois indicateurs comparatifs et les chiffres annoncés par l'avatar.
+Un petit cas de recette calculable à la main vérifie qu'un patient admis conserve son lit lorsqu'aucun créneau n'est disponible et que son transfert libère le lit. L'équipe contrôle les heures de transfert, le franchissement des seuils, les indicateurs comparatifs et les chiffres annoncés par l'avatar.
 
 ## Stack technique
 

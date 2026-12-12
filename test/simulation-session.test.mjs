@@ -49,6 +49,27 @@ test('la démo produit les deux seuils avec leurs heures et conserve le journal 
   });
 });
 
+test('la projection annonce les franchissements à venir sans avancer le service', () => {
+  let realMs = 0;
+  const session = createSession(() => realMs);
+  assert.deepEqual(session.read().forecast.crossings, []);
+  const start = session.dispatch({ type: 'start' });
+  assert.equal(start.snapshot.minute, 0);
+  assert.equal(start.snapshot.beds.available, 7);
+  assert.deepEqual(start.forecast, { horizonMinutes: 30, crossings: [{ minute: 23, threshold: 75, occupied: 6 }] });
+  assert.deepEqual(start.alerts, []);
+
+  realMs = 36_000;
+  const state = session.read();
+  assert.equal(state.snapshot.minute, 36);
+  assert.deepEqual(state.forecast.crossings.map(({ threshold, minute }) => [threshold, minute]), [[75, 43], [100, 66]]);
+  assert.ok(state.alerts.every(alert => alert.minute <= 36));
+  realMs = 66_000;
+  const saturated = session.read();
+  assert.deepEqual(saturated.forecast.crossings, []);
+  assert.equal(saturated.alerts[0].threshold, 100);
+});
+
 test('la file de la démo se résorbe après le pic du matin et reste résorbée en fin de soirée', () => {
   let realMs = 0;
   const session = createSession(() => realMs);
@@ -63,62 +84,43 @@ test('la file de la démo se résorbe après le pic du matin et reste résorbée
   }
 });
 
-test('la variante rejoue les arrivées et les deux bilans restent figés au même horizon', () => {
+test('le test immédiat projette la même heure sans modifier le service', () => {
   let realMs = 0;
   const session = createSession(() => realMs);
-  const arrivals = state => state.activity.filter(event => event.type === 'arrival');
-
   assert.equal(session.dispatch({ type: 'launch-variant' }), undefined);
   session.dispatch({ type: 'start' });
-  realMs = 25_000;
-  const referenceArrivals = arrivals(session.read());
-  assert.ok(referenceArrivals.length > 0);
+  realMs = 36_000;
+  const before = session.read();
+  const { comparison, ...live } = session.dispatch({ type: 'launch-variant' });
+  assert.deepEqual({ ...live, comparison: null }, before);
+  assert.deepEqual(comparison, {
+    startMinute: 36, endMinute: 96, extraTransferMinute: 55,
+    reference: { waitingMinutes: 1, boardingMinutes: 143, transfers: 1, saturatedMinutes: 2 },
+    variant: { waitingMinutes: 1, boardingMinutes: 102, transfers: 2, saturatedMinutes: 0 },
+  });
 
-  realMs = 479_000;
-  assert.equal(session.read().comparison.reference, null);
-  assert.equal(session.dispatch({ type: 'launch-variant' }), undefined);
-  realMs = 491_000;
-  const reference = session.read();
-  const referenceMetrics = { waitingMinutes: 1224, boardingMinutes: 2256, transfers: 12 };
-  assert.equal(reference.comparison.horizonMinute, 480);
-  assert.deepEqual(reference.comparison.reference, referenceMetrics);
-  assert.notDeepEqual(reference.snapshot.metrics, referenceMetrics);
-
-  const variant = session.dispatch({ type: 'launch-variant' });
-  assert.equal(variant.scenario, 'variant');
-  assert.equal(variant.elapsedSeconds, 0);
-  assert.deepEqual(variant.capacity, reference.capacity);
-  assert.deepEqual(variant.comparison.reference, referenceMetrics);
-  assert.equal(session.dispatch({ type: 'launch-variant' }), undefined);
-  realMs += 25_000;
-  assert.deepEqual(arrivals(session.read()), referenceArrivals);
-
-  const liveReference = session.dispatch({ type: 'view-scenario', scenario: 'reference' });
-  assert.equal(liveReference.snapshot.minute, 516);
-  assert.deepEqual(liveReference.comparison.reference, referenceMetrics);
-  assert.equal(session.dispatch({ type: 'view-scenario', scenario: 'variant' }).snapshot.minute, 25);
-
-  realMs = 983_000;
-  const completed = session.read();
-  assert.equal(completed.snapshot.minute, 492);
-  assert.deepEqual(completed.comparison.variant, { waitingMinutes: 1, boardingMinutes: 406, transfers: 18 });
-  realMs += 120_000;
-  assert.deepEqual(session.read().comparison, completed.comparison);
+  realMs = 96_000;
+  const after = session.read();
+  assert.equal(after.snapshot.minute, 96);
+  for (const key of ['waitingMinutes', 'boardingMinutes', 'transfers']) {
+    assert.equal(after.snapshot.metrics[key] - before.snapshot.metrics[key], comparison.reference[key]);
+  }
+  assert.deepEqual(after.comparison, comparison);
 });
 
-test('redémarrer la référence efface le comparatif de la session précédente', () => {
+test('la comparaison fonctionne en pause et repart à zéro au redémarrage', () => {
   let realMs = 0;
   const session = createSession(() => realMs);
   session.dispatch({ type: 'start' });
-  realMs = 480_000;
-  session.read();
-  session.dispatch({ type: 'launch-variant' });
-  session.dispatch({ type: 'view-scenario', scenario: 'reference' });
+  realMs = 45_000;
+  session.dispatch({ type: 'pause' });
+  realMs = 90_000;
+  const paused = session.dispatch({ type: 'launch-variant' });
+  assert.equal(paused.comparison.startMinute, 45);
+  assert.equal(paused.snapshot.minute, 45);
   session.dispatch({ type: 'stop' });
+  assert.equal(session.dispatch({ type: 'launch-variant' }), undefined);
   const restarted = session.dispatch({ type: 'start' });
-  assert.equal(restarted.scenario, 'reference');
   assert.equal(restarted.elapsedSeconds, 0);
-  assert.equal(restarted.comparison.hasVariant, false);
-  assert.equal(restarted.comparison.reference, null);
-  assert.equal(session.dispatch({ type: 'view-scenario', scenario: 'variant' }), undefined);
+  assert.equal(restarted.comparison, null);
 });

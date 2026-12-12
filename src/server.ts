@@ -17,11 +17,6 @@ function parseCommand(value: unknown): SessionCommand | undefined {
     case 'resume':
     case 'stop':
       return { type: value.type };
-    case 'view-scenario':
-      if ('scenario' in value && (value.scenario === 'reference' || value.scenario === 'variant')) {
-        return { type: 'view-scenario', scenario: value.scenario };
-      }
-      return;
     case 'speed':
       if (!('speed' in value)) return;
       const speed = speeds.find(option => option === value.speed);
@@ -113,7 +108,7 @@ export function createSimulationServer(classify?: IntentProvider) {
     const state = session.read();
     const reply = avatar.submit(text, state, (referenceRun: number): SessionState | undefined => {
       const current = session.read();
-      if (current.scenario === 'reference' && current.run === referenceRun) {
+      if (current.run === referenceRun) {
         return session.dispatch({ type: 'launch-variant' });
       }
     });

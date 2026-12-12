@@ -28,11 +28,9 @@ flowchart LR
 
 L’horloge affichée avance entre les événements. Le moteur traite chaque changement à son heure simulée, selon un ordre déterministe pour les événements simultanés. La pause fige l’état du service et laisse la conversation accessible. Le tableau de bord et l’avatar travaillent à partir des mêmes données horodatées.
 
-Les tirages d’arrivées et de caractéristiques des patients sont indépendants du calendrier des transferts. La graine et le rang du patient permettent de reproduire ces tirages dans la variante. Quand l’utilisateur écrit « Lance la variante », le serveur lance une seule fois la proposition active et applique les paramètres affichés dans le fil. Les compteurs de référence et de variante sont figés au même horizon simulé. Les temps cumulés comptent aussi l’attente déjà écoulée des patients encore présents à cet instant.
+Les tirages d’arrivées et de caractéristiques des patients sont indépendants du calendrier des transferts. La projection d’occupation avance un moteur indépendant sur les 30 prochaines minutes simulées.
 
-Le comparatif conserve deux exécutions en mémoire, chacune avec son horloge, son historique et un bilan indépendant. Le moteur copie les compteurs au point de mesure avant de poursuivre jusqu’à l’heure demandée. La confirmation écrite s’applique à la proposition de la référence active et ne démarre qu’une seule variante.
-
-Le tableau de bord de la semaine 2 utilise une session en mémoire partagée entre les onglets du navigateur. Les commandes HTTP modifient cette session et le flux SSE diffuse l’état complet, avec les alertes récentes. Un rechargement du navigateur retrouve la session tant que le serveur tourne. Le [README](../README.md#tester-dans-le-navigateur) décrit le parcours de vérification et les heures attendues pour la démo locale.
+Quand l’utilisateur confirme une proposition dans le chat, le serveur calcule deux trajectoires de 60 minutes. Les deux moteurs rejouent la même histoire déterministe jusqu’à la minute de confirmation. Le calendrier bifurque après cette minute avec un seul créneau supplémentaire dans la variante. Les écarts de compteurs sont calculés sur la fenêtre commune, et le moteur suivant l’horloge du tableau de bord poursuit sa propre exécution.
 
 ## Alertes et dépendances externes
 

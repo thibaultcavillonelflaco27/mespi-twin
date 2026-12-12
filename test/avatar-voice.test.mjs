@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAvatarVoice } from '../src/dashboard/avatar-voice.ts';
 
-const user = { id: 2, role: 'user', text: 'Combien de lits sont occupés ?', scenario: 'reference', minute: 23 };
-const warning = { id: 3, role: 'avatar', text: 'Seuil de 75 % atteint.', scenario: 'reference', minute: 23, alert: 75 };
-const reply = { id: 4, role: 'avatar', text: 'Six lits sur huit sont occupés.', scenario: 'reference', minute: 23 };
-const full = { id: 5, role: 'avatar', text: 'Saturation des lits.', scenario: 'reference', minute: 66, alert: 100 };
+const user = { id: 2, role: 'user', text: 'Combien de lits sont occupés ?', run: 1, minute: 23 };
+const warning = { id: 3, role: 'avatar', text: 'Seuil de 75 % atteint.', run: 1, minute: 23, alert: 75 };
+const reply = { id: 4, role: 'avatar', text: 'Six lits sur huit sont occupés.', run: 1, minute: 23 };
+const full = { id: 5, role: 'avatar', text: 'Saturation des lits.', run: 1, minute: 66, alert: 100 };
 
 function createTestVoice(now = () => 0) {
   const utterances = [];
@@ -17,7 +17,9 @@ function createTestVoice(now = () => 0) {
       return () => { utterance.stopped = true; utterance.finish({ message: 'interrompu' }); };
     },
   }, next => { state = next; }, now);
-  const sync = (messages, conversationId = 'demo', status = 'running') => player.sync({ conversationId, messages, expression: 'observation', pending: false }, status);
+  const sync = (messages, conversationId = 'demo', status = 'running', minute = 0) => player.sync(
+    { conversationId, messages, expression: 'observation', pending: false }, status, { minute, run: 1 },
+  );
   return { player, utterances, sync, state: () => state };
 }
 
@@ -66,6 +68,19 @@ test('la voix saute les messages réservés au chat écrit', () => {
   player.activate();
   sync([{ ...reply, id: 1, textOnly: true, text: 'Peux-tu préciser ?' }, reply]);
   assert.deepEqual(utterances.map(utterance => utterance.text), [reply.text]);
+});
+
+test('la voix interrompt une projection dépassée et lit le franchissement constaté', () => {
+  const { player, utterances, sync } = createTestVoice();
+  const projection = { ...warning, id: 2, alert: undefined, text: 'Le seuil pourrait être atteint à 08:23.',
+    forecast: { minute: 23, threshold: 75, occupied: 6 } };
+  sync([]);
+  player.activate();
+  sync([projection], 'demo', 'running', 20);
+  utterances[0].start();
+  sync([projection, warning], 'demo', 'running', 23);
+  assert.equal(utterances[0].stopped, true);
+  assert.deepEqual(utterances.map(utterance => utterance.text), [projection.text, warning.text]);
 });
 
 for (const status of ['paused', 'stopped']) {
