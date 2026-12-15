@@ -30,10 +30,22 @@ export interface SessionState {
   alerts: OccupancyAlert[];
   forecast: { horizonMinutes: number; crossings: OccupancyForecast[] };
   activity: PatientEvent[];
+  nextTransferMinute: number;
   comparison: ComparisonState | null;
 }
 
 export type AvatarExpression = 'accueil' | 'calme' | 'observation' | 'parole' | 'vigilance' | 'saturation';
+
+export const teamRoles = {
+  intake: 'Infirmier d’accueil et d’orientation',
+  physician: 'Médecin urgentiste',
+  beds: 'Gestionnaire des lits',
+} as const;
+
+export interface TeamObservation {
+  role: keyof typeof teamRoles;
+  text: string;
+}
 
 export interface ChatMessage {
   id: number;
@@ -43,6 +55,7 @@ export interface ChatMessage {
   minute: number;
   alert?: 75 | 100;
   forecast?: OccupancyForecast;
+  briefing?: TeamObservation[];
   comparisonReady?: true;
   textOnly?: true;
 }

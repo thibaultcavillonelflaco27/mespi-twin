@@ -1,6 +1,8 @@
 import { explainState, isFollowUp, localIntent, normalizeMessage, waitingCount, type AvatarSubject, type Intent } from './avatar-replies.ts';
 import type { AvatarExpression, AvatarState, ChatMessage, SessionState } from './simulation-protocol.ts';
+import { teamRoles } from './simulation-protocol.ts';
 import { formatTime } from './simulation-time.ts';
+import { teamObservations } from './team-observations.ts';
 
 export type IntentProvider = (question: string) => Promise<Intent | undefined>;
 const alertSpacingMs = 15_000;
@@ -11,7 +13,8 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
   const conversationId = crypto.randomUUID();
   const messages: ChatMessage[] = [];
   let latestObservation: {
-    run: number; lastAlert: number; blocked: boolean; announced: Partial<Record<75 | 100 | 'blocked', number>>;
+    run: number; lastAlert: number; blocked: boolean; saturationBriefed: boolean;
+    announced: Partial<Record<75 | 100 | 'blocked', number>>;
     forecastAnnounced: Partial<Record<75 | 100, { minute: number; wallTime: number }>>;
     recent?: { threshold: 75 | 100; until: number };
   } | undefined;
@@ -23,14 +26,20 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
   let topic: { run: number; intent: AvatarSubject } | undefined;
 
   function append(role: ChatMessage['role'], text: string, state: SessionState, minute = state.snapshot.minute,
-    options: Pick<ChatMessage, 'alert' | 'forecast' | 'textOnly' | 'comparisonReady'> = {}) {
+    options: Pick<ChatMessage, 'alert' | 'forecast' | 'textOnly' | 'comparisonReady' | 'briefing'> = {}) {
     messages.push({ id: ++nextId, role, text, run: state.run, minute, ...options });
     if (messages.length > 100) messages.shift();
   }
 
+  function relayBriefing(state: SessionState) {
+    const briefing = teamObservations(state);
+    const text = briefing.map(item => `${teamRoles[item.role]}. ${item.text}`).join(' ');
+    append('avatar', text, state, state.snapshot.minute, { briefing });
+  }
+
   function observe(state: SessionState) {
     const observation = latestObservation?.run === state.run ? latestObservation
-      : (latestObservation = { run: state.run, lastAlert: -1, blocked: false, announced: {}, forecastAnnounced: {} });
+      : (latestObservation = { run: state.run, lastAlert: -1, blocked: false, saturationBriefed: false, announced: {}, forecastAnnounced: {} });
     const wallTime = now();
     const elapsedSince = (threshold: 75 | 100 | 'blocked') => wallTime - (observation.announced[threshold] ?? -Infinity);
     const fresh = state.alerts.filter(alert => alert.minute > observation.lastAlert);
@@ -46,6 +55,11 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
       }
     }
     const { beds, doctorsAvailable } = state.snapshot;
+    if (!observation.saturationBriefed && (state.status === 'running' || state.status === 'paused')
+      && state.alerts.some(alert => alert.threshold === 100)) {
+      relayBriefing(state);
+      observation.saturationBriefed = true;
+    }
     const blocked = beds.available === 0 && beds.boarding > 0 && doctorsAvailable > 0 && waitingCount(state) > 0;
     if (blocked && !observation.blocked && elapsedSince('blocked') >= alertSpacingMs && elapsedSince(100) >= alertSpacingMs) {
       append('avatar', `Des patients attendent alors que des médecins sont libres. Les lits sont tous occupés, dont ${beds.boarding} par des patients qui attendent un transfert.`, state);
@@ -119,6 +133,12 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
       append('user', question, state);
       try {
         const normalized = normalizeMessage(question);
+        if (/\b(point (?:d |avec l )?equipe|observations? (?:de l |d )equipe|point de coordination)\b/.test(normalized)) {
+          if (state.status === 'ready') append('avatar', 'Démarre la simulation pour obtenir les observations de l’équipe.', state);
+          else relayBriefing(state);
+          speakingUntil = now() + 2_000;
+          return;
+        }
         let reply: string;
         let textOnly = false;
         let comparisonReady: true | undefined;

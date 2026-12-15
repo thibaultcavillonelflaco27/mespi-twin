@@ -56,9 +56,9 @@ npm run build
 
 ## Démonstration de soutenance
 
-1. Démarrer la simulation et observer les files, les médecins disponibles et l’occupation des lits. Le tableau de bord signale les seuils de 75 % et de 100 %.
-2. Mettre la simulation en pause et demander à l’avatar pourquoi la file s’allonge. Il répond par écrit et à l’oral à partir des chiffres affichés. Un patient admis peut continuer à occuper un lit aux urgences en attendant son transfert, une situation appelée *boarding*.
-3. Quand la mascotte prévoit une saturation, accepter son test en écrivant **« Lance la variante »**.
+1. Démarrer la simulation en tant que chef de service. Le tableau de bord signale les seuils de 75 % et de 100 %.
+2. Ouvrir le fil depuis **Coordination des urgences** et cliquer sur **Demander un point d’équipe**. La mascotte relaie les observations de l’infirmier d’accueil, du médecin urgentiste et du gestionnaire des lits. Le premier franchissement de 100 % déclenche aussi un point d’équipe.
+3. Comme chef de service, décider quand tester un créneau supplémentaire et écrire **« Lance la variante »** après la proposition de la mascotte.
 4. Afficher le comparatif de l’heure qui suit et repérer les effets du créneau sur la saturation, les files et les transferts.
 
 ## Documentation

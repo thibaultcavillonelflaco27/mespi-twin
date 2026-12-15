@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react';
 import { Send, X } from 'lucide-react';
-import type { AvatarExpression, AvatarState } from '../simulation-protocol.ts';
+import { teamRoles, type AvatarExpression, type AvatarState } from '../simulation-protocol.ts';
 import { formatTime } from '../simulation-time.ts';
 
 const labels: Record<AvatarExpression, string> = {
@@ -204,14 +204,18 @@ export function AvatarChat({ avatar, voiceExpression, baselineHour, run, connect
           </article>}
           {avatar.messages.map(message => <article key={message.id}
             className={`avatar-message message-${message.role}${message.alert ? ` message-alert-${message.alert}` : ''}`}>
-            <header><strong>{message.role === 'user' ? 'Toi' : message.forecast ? 'MESPI · Projection' : 'MESPI'}</strong>
+            <header><strong>{message.role === 'user' ? 'Toi · Chef de service' : message.briefing ? 'MESPI · Point d’équipe' : message.forecast ? 'MESPI · Projection' : 'MESPI'}</strong>
               <span><time>{formatTime(message.minute * 60, baselineHour)}</time></span>
             </header>
-            <p>{message.text}</p>
+            {message.briefing ? <dl className="briefing-roles">
+              {message.briefing.map(item => <div key={item.role}><dt>{teamRoles[item.role]}</dt><dd>{item.text}</dd></div>)}
+            </dl> : <p>{message.text}</p>}
             {message === comparisonMessage && <a className="comparison-link" href="#comparaison" onClick={() => onOpenChange(false)}>Voir le résultat</a>}
           </article>)}
           {avatar.pending && <p className="avatar-typing">Je prépare la réponse…</p>}
         </div>
+        <button className="button secondary team-briefing-button" type="button" disabled={disabled}
+          onClick={() => void send('Fais le point avec l’équipe')}>Demander un point d’équipe</button>
         <form className="avatar-form" onSubmit={submit}>
           <label className="sr-only" htmlFor="avatar-message">Écrire à la mascotte</label>
           <input ref={input} id="avatar-message" value={draft} maxLength={500} placeholder="Écris une question…" autoComplete="off"

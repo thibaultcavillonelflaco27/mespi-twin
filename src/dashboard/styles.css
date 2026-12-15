@@ -271,6 +271,14 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .empty-activity { margin-top: 8px; }
 
 .comparison-panel { margin-top: 13px; scroll-margin-top: 12px; }
+.team-panel { margin-top: 13px; }
+.team-roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 8px; margin: 10px 0 0; }
+.team-roles div { padding: 9px; border: 1px solid var(--line); border-radius: 6px; }
+.team-roles dt, .briefing-roles dt { color: var(--accent); font-size: .79rem; font-weight: 700; }
+.team-roles dd { margin-top: 4px; color: var(--muted); font-size: .76rem; line-height: 1.4; }
+.briefing-roles { display: grid; gap: 7px; margin: 4px 0 0; }
+.briefing-roles dd { margin-top: 2px; }
+.team-briefing-button { align-self: flex-start; margin: 0 9px 5px; }
 .comparison-heading { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
 .comparison-heading p { color: var(--muted); font-size: .78rem; margin-top: 6px; }
 .comparison-status { color: #bbd5e5; margin-top: 10px; font-size: .76rem; }

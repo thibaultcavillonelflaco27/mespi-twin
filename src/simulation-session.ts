@@ -149,6 +149,7 @@ export function createSession(now = () => performance.now()) {
     return {
       run: id, status, speed, elapsedSeconds: Math.floor(elapsedMs / 1_000), baselineHour,
       capacity, snapshot, alerts: [...alerts], activity: [...activity], forecast: forecastOccupancy(run), comparison,
+      nextTransferMinute: (Math.floor(snapshot.minute / transferInterval) + 1) * transferInterval,
     };
   }
 

@@ -69,7 +69,33 @@ test('la mascotte prévient avant les deux seuils et espace les projections rép
   assert.equal(forecasts().at(-1).minute, 36);
   assert.deepEqual(forecasts().map(message => message.forecast.threshold), [75, 100]);
   time = 16_500;
-  assert.equal(read().messages.at(-1).alert, 100);
+  assert.ok(read().messages.some(message => message.alert === 100));
+});
+
+test('la mascotte relaie le point des trois rôles et le chef de service valide le test', async () => {
+  let time = 0;
+  const session = createSession(() => time);
+  const mascot = createAvatar(undefined, () => time);
+  session.dispatch({ type: 'start' });
+  mascot.read(session.read());
+  time = 66_000;
+  const state = session.read();
+  const report = mascot.read(state);
+  const brief = report.messages.find(message => message.briefing);
+  assert.equal(brief.minute, 66);
+  assert.deepEqual(brief.briefing.map(item => item.role), ['intake', 'physician', 'beds']);
+  assert.match(brief.briefing[1].text, /4 patients admis/);
+  assert.match(brief.briefing[2].text, /09:10/);
+  assert.match(mascot.speechText(report.conversationId, brief.id), /Gestionnaire des lits/);
+  assert.equal(mascot.read(state).messages.filter(message => message.briefing).length, 1);
+  assert.equal(state.comparison, null);
+
+  const paused = session.dispatch({ type: 'pause' });
+  await mascot.submit('Fais le point avec l’équipe', paused, () => undefined);
+  assert.equal(mascot.read(paused).messages.at(-1).briefing.length, 3);
+  await mascot.submit('Lance la variante', paused, () => session.dispatch({ type: 'launch-variant' }));
+  assert.equal(session.read().comparison.startMinute, 66);
+  assert.equal(mascot.read(session.read()).messages.at(-1).comparisonReady, true);
 });
 
 test('une alerte propose un test que la confirmation exécute une seule fois', async () => {

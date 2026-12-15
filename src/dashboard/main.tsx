@@ -4,7 +4,7 @@ import {
   Activity, BedDouble, Bell, CircleAlert, Clock3, Cross, Gauge,
   Pause, Play, RotateCcw, Square, Stethoscope, UsersRound, Volume2, VolumeX,
 } from 'lucide-react';
-import { speeds, type DashboardState, type OccupancyAlert, type SessionCommand, type SessionState, type Speed } from '../simulation-protocol.ts';
+import { speeds, teamRoles, type DashboardState, type OccupancyAlert, type SessionCommand, type SessionState, type Speed } from '../simulation-protocol.ts';
 import { AvatarChat } from './avatar-chat.tsx';
 import { formatTime } from '../simulation-time.ts';
 import { ScenarioComparison, ScenarioNavigation } from './scenario-comparison.tsx';
@@ -144,6 +144,36 @@ function Situation({ state }: { state: SessionState }) {
   );
 }
 
+function TeamPanel({ state, onOpenChat }: { state: DashboardState; onOpenChat: () => void }) {
+  const briefing = state.avatar.messages.filter(message => message.run === state.run && message.briefing).at(-1);
+  const roles = [
+    { role: 'intake', description: 'Suit la file avant consultation et les niveaux de priorité.' },
+    { role: 'physician', description: 'Suit les consultations, les médecins disponibles et les patients admis.' },
+    { role: 'beds', description: 'Suit les lits libres et les créneaux de transfert vers l’hospitalisation.' },
+  ] as const;
+
+  return (
+    <section className="panel team-panel" aria-labelledby="team-title">
+      <div className="comparison-heading">
+        <div>
+          <div className="panel-heading"><UsersRound size={20} aria-hidden="true" /><h2 id="team-title">Coordination des urgences</h2></div>
+          <p>Tu joues le chef de service. Demande un point à la mascotte et décide quand lancer le test de transfert.</p>
+        </div>
+        <button className="button secondary" type="button" onClick={onOpenChat}>Ouvrir le fil d’équipe</button>
+      </div>
+      {briefing && <p className="comparison-status">Observations relayées à <time>{formatTime(briefing.minute * 60, state.baselineHour)}</time></p>}
+      <dl className="team-roles">
+        {roles.map(({ role, description }) => (
+          <div key={role}>
+            <dt>{teamRoles[role]}</dt>
+            <dd>{briefing?.briefing?.find(item => item.role === role)?.text ?? description}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 function AlertsPanel({ alerts, baselineHour }: { alerts: OccupancyAlert[]; baselineHour: number }) {
   return (
     <section className="panel alerts-panel" aria-labelledby="alert-title">
@@ -224,6 +254,7 @@ function Dashboard() {
                 <ActivityTimeline state={state} />
               </aside>
             </div>
+            <TeamPanel state={state} onOpenChat={() => setChatOpen(true)} />
             <ScenarioComparison state={state} onOpenChat={() => setChatOpen(true)} />
             <AlertsPanel alerts={state.alerts} baselineHour={state.baselineHour} />
             <AvatarChat avatar={state.avatar} voiceExpression={voice.expression} baselineHour={state.baselineHour} run={state.run} connected={connected}
