@@ -32,6 +32,7 @@ export interface ComparisonState {
   variant: ScenarioResult;
   reinforcement: ScenarioResult;
   doctorReinforcement: DoctorReinforcement;
+  simulatedFutures: { count: number; withoutSaturation: Record<'reference' | 'variant' | 'reinforcement', number> };
 }
 
 export interface SessionState {

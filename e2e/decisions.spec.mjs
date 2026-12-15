@@ -68,6 +68,9 @@ test('des lits saturés favorisent le transfert supplémentaire', async ({ page,
   await expect(table.getByRole('row', { name: /Attente cumulée de transfert/ }).getByRole('cell')).toHaveText([
     '247 min', /188 min\s*-59 min/, /247 min\s*Aucun écart/,
   ]);
+  await expect(table.getByRole('row', { name: /Futurs sans saturation/ }).getByRole('cell')).toHaveText([
+    /0 %\s*0 sur 50/, /20 %\s*10 sur 50/, /0 %\s*0 sur 50/,
+  ]);
 });
 
 test('des médecins tous mobilisés avec des lits libres favorisent le renfort médical', async ({ page, simulation }) => {
@@ -87,5 +90,8 @@ test('des médecins tous mobilisés avec des lits libres favorisent le renfort m
   const table = await openComparison(page);
   await expect(table.getByRole('row', { name: /Attente cumulée avant consultation/ }).getByRole('cell')).toHaveText([
     '351 min', /351 min\s*Aucun écart/, /250 min\s*-101 min/,
+  ]);
+  await expect(table.getByRole('row', { name: /Futurs sans saturation/ }).getByRole('cell')).toHaveText([
+    /100 %\s*50 sur 50/, /100 %\s*50 sur 50/, /100 %\s*50 sur 50/,
   ]);
 });

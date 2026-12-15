@@ -1,5 +1,5 @@
 import { generatePatientArrivals, type ArrivalInterval } from './patient-arrivals.ts';
-import { createSimulation, type DoctorReinforcement, type Simulation, type SimulationSnapshot } from './simulation.ts';
+import { createSimulation, type DoctorReinforcement, type PatientArrival, type Simulation, type SimulationSnapshot } from './simulation.ts';
 import { demoServiceParameters, isServiceParameters } from './simulation-protocol.ts';
 import type {
   ComparisonState, OccupancyAlert, OccupancyForecast, PatientEvent, ScenarioResult, ServiceParameters, SessionCommand, SessionState, SessionStatus, Speed,
@@ -9,6 +9,7 @@ const baselineHour = 8;
 const demoSeed = 17;
 const comparisonHorizon = 60;
 const reinforcementDuration = 30;
+const futureCount = 50;
 const forecastHorizon = 30;
 const alertHistoryLimit = 50;
 const activityHistoryLimit = 36;
@@ -41,10 +42,10 @@ function* transferSlots(transferInterval: number, extraMinute?: number) {
 }
 
 function createEngine({ beds, doctors, transferInterval }: ServiceParameters,
-  options: { extraTransferMinute?: number; doctorReinforcement?: DoctorReinforcement } = {}) {
+  options: { extraTransferMinute?: number; doctorReinforcement?: DoctorReinforcement; arrivals?: Iterable<PatientArrival> } = {}) {
   return createSimulation({
     beds, doctors,
-    arrivals: generatePatientArrivals(demoSeed, demoArrivalInterval),
+    arrivals: options.arrivals ?? generatePatientArrivals(demoSeed, demoArrivalInterval),
     transferSlots: transferSlots(transferInterval, options.extraTransferMinute),
     doctorReinforcement: options.doctorReinforcement,
   });
@@ -120,8 +121,42 @@ function compareDecisions(run: Run): ComparisonState {
   const variant = projectWindow(run.parameters, startMinute, endMinute, { extraTransferMinute });
   const doctorReinforcement = { startMinute: nextMinute, endMinute: nextMinute + reinforcementDuration };
   const reinforcement = projectWindow(run.parameters, startMinute, endMinute, { doctorReinforcement });
+  const simulatedFutures = compareFutureSaturation(run.parameters, startMinute, endMinute, extraTransferMinute, doctorReinforcement);
   return { startMinute, endMinute, extraTransferMinute, doctorReinforcement,
-    reference: reference.metrics, variant: variant.metrics, reinforcement: reinforcement.metrics };
+    reference: reference.metrics, variant: variant.metrics, reinforcement: reinforcement.metrics, simulatedFutures };
+}
+
+function compareFutureSaturation(parameters: ServiceParameters, startMinute: number, endMinute: number,
+  extraTransferMinute: number, doctorReinforcement: DoctorReinforcement): ComparisonState['simulatedFutures'] {
+  // Replay the observed arrivals to recover consultations and transfers already in progress.
+  const history: PatientArrival[] = [];
+  for (const arrival of generatePatientArrivals(demoSeed, demoArrivalInterval)) {
+    if (arrival.minute > startMinute) break;
+    history.push(arrival);
+  }
+  const after = { minute: startMinute, lastArrivalMinute: history.at(-1)!.minute, lastRank: history.length };
+  const withoutSaturation = { reference: 0, variant: 0, reinforcement: 0 };
+  const options = [
+    { key: 'reference' }, { key: 'variant', extraTransferMinute }, { key: 'reinforcement', doctorReinforcement },
+  ] as const;
+
+  for (let index = 1; index <= futureCount; index += 1) {
+    const arrivals = [...history];
+    const seed = Math.imul(index, 0x9e3779b9) >>> 0;
+    for (const arrival of generatePatientArrivals(seed, demoArrivalInterval, after)) {
+      if (arrival.minute > endMinute) break;
+      arrivals.push(arrival);
+    }
+
+    for (const { key, ...intervention } of options) {
+      const engine = createEngine(parameters, { ...intervention, arrivals });
+      const { snapshot } = engine.advanceTo(startMinute + 1);
+      if (snapshot.beds.available === 0) continue;
+      const { events } = engine.advanceTo(endMinute);
+      if (!events.some(event => event.type === 'occupancy-alert' && event.threshold === 100)) withoutSaturation[key] += 1;
+    }
+  }
+  return { count: futureCount, withoutSaturation };
 }
 
 function advanceEngine(run: Run, minute: number) {

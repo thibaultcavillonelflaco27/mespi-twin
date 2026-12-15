@@ -17,9 +17,9 @@ export function ScenarioComparison({ state, onOpenChat }: { state: SessionState;
   const canTest = status === 'running' || status === 'paused';
   const time = (minute: number) => formatTime(minute * 60, baselineHour);
   const options = comparison ? [
-    { key: 'transfer', title: 'Transfert en plus', detail: `Créneau à ${time(comparison.extraTransferMinute)}`, result: comparison.variant },
+    { key: 'variant', title: 'Transfert en plus', detail: `Créneau à ${time(comparison.extraTransferMinute)}`, result: comparison.variant },
     { key: 'reinforcement', title: 'Renfort médical', detail: `1 médecin de ${time(comparison.doctorReinforcement.startMinute)} à ${time(comparison.doctorReinforcement.endMinute)}`, result: comparison.reinforcement },
-  ] : [];
+  ] as const : [];
 
   return (
     <section className="panel comparison-panel" id="comparaison" aria-labelledby="comparison-title">
@@ -31,7 +31,7 @@ export function ScenarioComparison({ state, onOpenChat }: { state: SessionState;
         {canTest && <button className="button secondary" type="button" onClick={onOpenChat}>{comparison ? 'Préparer un nouveau test' : 'Préparer le test'}</button>}
       </div>
       <p className="comparison-status" role="status">
-        {comparison ? `Projection de ${time(comparison.startMinute)} à ${time(comparison.endMinute)}. Même situation de départ et mêmes arrivées.`
+        {comparison ? `Projection de ${time(comparison.startMinute)} à ${time(comparison.endMinute)}. ${comparison.simulatedFutures.count} futurs simulés depuis le même état, avec les mêmes arrivées pour les trois options dans chaque futur.`
           : canTest ? 'La mascotte te guide jusqu’au comparatif dans le fil de discussion.' : 'Aucun test pour cette simulation.'}
       </p>
       {comparison && <div className="comparison-scroll" role="region" aria-label="Résultats du comparatif" tabIndex={0}>
@@ -43,7 +43,21 @@ export function ScenarioComparison({ state, onOpenChat }: { state: SessionState;
             {options.map(option => <th key={option.key} scope="col">{option.title}<span>{option.detail}</span></th>)}
           </tr>
         </thead>
+        <tbody className="future-results">
+          <tr>
+            <th scope="row">Futurs sans saturation<span>Occupation inférieure à 100 % à chaque minute projetée</span></th>
+            {(['reference', ...options.map(option => option.key)] as const).map(key => {
+              const { count, withoutSaturation } = comparison.simulatedFutures;
+              const share = Math.round(withoutSaturation[key] * 100 / count);
+              return <td key={key}>
+                <strong>{share} %</strong><span>{withoutSaturation[key]} sur {count}</span>
+                <div className="future-bar" aria-hidden="true"><div style={{ width: `${share}%` }} /></div>
+              </td>;
+            })}
+          </tr>
+        </tbody>
         <tbody>
+          <tr className="comparison-detail-heading"><th scope="rowgroup" colSpan={4}>Indicateurs pour la trajectoire de démonstration</th></tr>
           {metrics.map(({ key, label, unit }) => {
             const suffix = unit ? ` ${unit}` : '';
             return (

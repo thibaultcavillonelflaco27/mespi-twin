@@ -8,10 +8,17 @@ const patientProfiles = {
 
 export type ArrivalInterval = readonly [minimumMinutes: number, maximumMinutes: number];
 
+export interface ArrivalContinuation {
+  minute: number;
+  lastArrivalMinute: number;
+  lastRank: number;
+}
+
 /** Generate synthetic arrivals on demand. A fresh generator with the same seed replays them. */
 export function* generatePatientArrivals(
   seed: number,
   intervalAt: (minute: number) => ArrivalInterval = () => [1, 8],
+  after?: ArrivalContinuation,
 ): Generator<PatientArrival, void, void> {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffff_ffff) {
     throw new RangeError('The seed must be an unsigned 32-bit integer.');
@@ -23,8 +30,19 @@ export function* generatePatientArrivals(
     return state / 0x1_0000_0000;
   }
 
-  let minute = 0;
-  for (let rank = 1; Number.isSafeInteger(minute); rank += 1) {
+  function drawGap(arrivalMinute: number, elapsed = 0) {
+    const [minimum, maximum] = intervalAt(arrivalMinute);
+    if (!Number.isSafeInteger(minimum) || !Number.isSafeInteger(maximum) || minimum < 1 || maximum < minimum) {
+      throw new RangeError('The arrival interval must have positive, ordered integer bounds.');
+    }
+    // At the branch point we already know that no arrival occurred in the elapsed part of this gap.
+    const lowerBound = Math.max(minimum, elapsed + 1);
+    if (lowerBound > maximum) throw new RangeError('The observed gap exceeds the arrival interval.');
+    return lowerBound + Math.floor(random() * (maximum - lowerBound + 1));
+  }
+
+  let minute = after ? after.lastArrivalMinute + drawGap(after.lastArrivalMinute, after.minute - after.lastArrivalMinute) : 0;
+  for (let rank = (after?.lastRank ?? 0) + 1; Number.isSafeInteger(minute); rank += 1) {
     const severityDraw = random();
     const severity: Severity = severityDraw < 0.1 ? 'critical' : severityDraw < 0.45 ? 'urgent' : 'standard';
     const profile = patientProfiles[severity];
@@ -39,10 +57,6 @@ export function* generatePatientArrivals(
     }
 
     yield { id: `P${rank}`, minute, severity, consultationMinutes, outcome };
-    const [minimum, maximum] = intervalAt(minute);
-    if (!Number.isSafeInteger(minimum) || !Number.isSafeInteger(maximum) || minimum < 1 || maximum < minimum) {
-      throw new RangeError('The arrival interval must have positive, ordered integer bounds.');
-    }
-    minute += minimum + Math.floor(random() * (maximum - minimum + 1));
+    minute += drawGap(minute);
   }
 }

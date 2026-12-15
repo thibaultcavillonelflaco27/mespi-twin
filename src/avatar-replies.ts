@@ -119,9 +119,9 @@ export function explainState(intent: AvatarSubject, state: SessionState) {
     }
     case 'comparison': {
       if (!comparison) return 'Demande-moi de proposer un comparatif pour tester un transfert supplémentaire et un renfort médical sur la prochaine heure simulée.';
-      const { reference, variant, reinforcement, startMinute, endMinute } = comparison;
-      const summary = (result: typeof reference) => `${result.saturatedMinutes} min à saturation, ${result.waitingMinutes} min d’attente cumulée avant consultation et ${result.boardingMinutes} min d’attente cumulée de transfert`;
-      return `Pour la période de ${clock(startMinute)} à ${clock(endMinute)}. En fonctionnement habituel, ${summary(reference)}. Avec un transfert supplémentaire, ${summary(variant)}. Avec un médecin de renfort, ${summary(reinforcement)}.`;
+      const { startMinute, endMinute, simulatedFutures } = comparison;
+      const { count, withoutSaturation } = simulatedFutures;
+      return `De ${clock(startMinute)} à ${clock(endMinute)}, sur ${count} futurs simulés, le service reste sous 100 % à partir de la minute suivante dans ${withoutSaturation.reference} cas en fonctionnement habituel, ${withoutSaturation.variant} avec un transfert supplémentaire et ${withoutSaturation.reinforcement} avec un médecin de renfort.`;
     }
     default:
       return 'Cette question sort du périmètre des données simulées, ou je ne l’ai pas comprise. Tu peux préciser ce que tu veux regarder, par exemple le délai avant consultation ou le dernier transfert.';

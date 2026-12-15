@@ -26,7 +26,9 @@ Le plan est schématique. Chaque box affiche un lit attribué par le moteur. Un 
 
 1. Lance la simulation. Sous l’horloge, clique sur **Comparer les options**. La mascotte peut aussi proposer le test lors d’une alerte prédictive.
 2. Clique sur **Lancer le test** à la suite d’une proposition ou écris **« Lance le comparatif »**. Le moteur simule trois trajectoires sur la prochaine heure, avec les mêmes patients et les mêmes arrivées. Il teste le fonctionnement habituel, un créneau de transfert supplémentaire et l’arrivée d’un médecin de renfort pour 30 minutes à partir de la minute suivante.
-3. Clique sur **Voir le résultat** dans la réponse de la mascotte. Le tableau affiche les écarts de saturation, d’attente avant consultation, d’attente de transfert et de nombre de transferts.
+3. Clique sur **Voir le résultat** dans la réponse de la mascotte. La première ligne indique combien de futurs restent sous 100 % d’occupation à chaque minute, de la minute suivant la confirmation jusqu’à la fin de l’heure projetée. Les lignes suivantes détaillent la trajectoire de démonstration et ses écarts.
+
+Le comparatif génère **50 futurs synthétiques** à partir de la situation en cours. Les arrivées déjà observées et les patients présents sont conservés. Dans chaque futur, les trois options partagent les mêmes nouveaux patients, leurs heures d’arrivée et leurs caractéristiques. L’heure du créneau ajouté et celle du renfort sont fixées avant les tirages et affichées dans le tableau. Les fréquences sont reproductibles pour la même situation.
 
 Avec les valeurs de démo, mets la simulation en pause à **09:06**. Le créneau ajouté ramène l’attente cumulée de transfert de **247 à 188 min**, tandis que le renfort laisse cette valeur à 247 min. Pour tester une autre situation, démarre avec **8 lits, 2 médecins et un créneau toutes les 35 minutes**, puis mets en pause à **08:12**. Le renfort ramène l’attente cumulée avant consultation de **351 à 250 min**. Elle atteint 351 min dans le scénario de transfert supplémentaire.
 

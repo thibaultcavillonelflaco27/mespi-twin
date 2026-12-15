@@ -3,6 +3,21 @@ import test from 'node:test';
 import { createSimulation } from '../src/simulation.ts';
 import { generatePatientArrivals } from '../src/patient-arrivals.ts';
 
+test('les futurs repartent après le dernier instant observé en respectant le délai écoulé', () => {
+  const intervalAt = () => [2, 8];
+  const after = { minute: 16, lastArrivalMinute: 10, lastRank: 4 };
+  const firstArrivals = seed => {
+    const arrivals = generatePatientArrivals(seed, intervalAt, after);
+    return [arrivals.next().value, arrivals.next().value];
+  };
+  const first = firstArrivals(1);
+  assert.deepEqual(first, firstArrivals(1));
+  assert.notDeepEqual(first, firstArrivals(0x9e3779b9));
+  assert.deepEqual(first.map(arrival => arrival.id), ['P5', 'P6']);
+  assert.ok(first[0].minute >= 17 && first[0].minute <= 18);
+  assert.ok(first[1].minute >= first[0].minute + 2 && first[1].minute <= first[0].minute + 8);
+});
+
 test('le médecin de renfort commence à son arrivée et termine sa consultation après son créneau', () => {
   const patient = (id, minute, consultationMinutes) => ({ id, minute, consultationMinutes, severity: 'standard', outcome: 'discharge' });
   const simulation = createSimulation({

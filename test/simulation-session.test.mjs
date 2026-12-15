@@ -129,7 +129,9 @@ test('le test immédiat projette la même heure sans modifier le service', () =>
     reference: { waitingMinutes: 1, boardingMinutes: 143, transfers: 1, saturatedMinutes: 2 },
     variant: { waitingMinutes: 1, boardingMinutes: 102, transfers: 2, saturatedMinutes: 0 },
     reinforcement: { waitingMinutes: 0, boardingMinutes: 143, transfers: 1, saturatedMinutes: 1 },
+    simulatedFutures: { count: 50, withoutSaturation: { reference: 28, variant: 42, reinforcement: 29 } },
   });
+  assert.deepEqual(session.dispatch({ type: 'launch-variant' }).comparison.simulatedFutures, comparison.simulatedFutures);
 
   realMs = 96_000;
   const after = session.read();
@@ -149,6 +151,7 @@ test('le renfort réduit la file lorsque les médecins sont mobilisés et que de
   assert.equal(comparison.reference.waitingMinutes, 351);
   assert.deepEqual(comparison.variant, comparison.reference);
   assert.equal(comparison.reinforcement.waitingMinutes, 250);
+  assert.deepEqual(comparison.simulatedFutures.withoutSaturation, { reference: 50, variant: 50, reinforcement: 50 });
 });
 
 test('la comparaison fonctionne en pause et repart à zéro au redémarrage', () => {

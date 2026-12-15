@@ -330,6 +330,12 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .comparison-table td { font: 750 .96rem var(--mono); white-space: nowrap; }
 .comparison-table td:nth-child(n + 3) { color: #b6f2e8; }
 .comparison-difference { display: block; margin-top: 3px; color: var(--muted); font: 600 .72rem Inter, -apple-system, BlinkMacSystemFont, sans-serif; }
+.comparison-table .future-results { background: #19333e; }
+.future-results strong { display: block; font-size: 1.18em; }
+.future-results span { display: block; margin-top: 4px; color: #b7cbd9; font: 560 .72rem/1.35 Inter, -apple-system, BlinkMacSystemFont, sans-serif; }
+.future-bar { height: 4px; max-width: 90px; margin-top: 7px; border-radius: 2px; overflow: hidden; background: #355065; }
+.future-bar div { height: 100%; background: var(--accent); }
+.comparison-table .comparison-detail-heading th { color: var(--muted); background: #182b3d; }
 
 .avatar-launcher {
   position: fixed; z-index: 31; width: 84px; height: 84px; padding: 0;

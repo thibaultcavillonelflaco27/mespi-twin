@@ -100,7 +100,7 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
   function propose(state: SessionState) {
     if (state.status !== 'running' && state.status !== 'paused') return 'Démarre la simulation pour que je puisse te proposer une variante.';
     proposalRun = state.run;
-    return 'On peut comparer un transfert supplémentaire et un médecin de renfort pendant 30 minutes. Choisis « Lancer le test » ou écris « Lance le comparatif ».';
+    return 'On peut comparer, sur plusieurs futurs simulés, un transfert supplémentaire et un médecin de renfort pendant 30 minutes. Choisis « Lancer le test » ou écris « Lance le comparatif ».';
   }
 
   function confirm(state: SessionState, launch: (referenceRun: number) => SessionState | undefined) {
