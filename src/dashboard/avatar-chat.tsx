@@ -59,9 +59,10 @@ function placePanel(point: Point, { width, height }: Viewport) {
   };
 }
 
-export function AvatarChat({ avatar, voiceExpression, baselineHour, run, connected, open, onOpenChange }: {
+export function AvatarChat({ avatar, voiceExpression, baselineHour, run, connected, open, prompt, onOpenChange }: {
   avatar: AvatarState; voiceExpression: AvatarExpression | null; baselineHour: number; run: number;
   connected: boolean; open: boolean; onOpenChange: (open: boolean) => void;
+  prompt?: { text: string };
 }) {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -83,6 +84,13 @@ export function AvatarChat({ avatar, voiceExpression, baselineHour, run, connect
   const origin = clampLauncher(position ?? { x: viewport.width, y: viewport.height }, viewport);
   const { overlay, ...panel } = placePanel(origin, viewport);
   const unread = !open && avatar.messages.some(message => message.role === 'avatar' && message.id > lastSeen);
+
+  useEffect(() => {
+    if (prompt) {
+      setDraft(prompt.text);
+      input.current?.focus({ preventScroll: true });
+    }
+  }, [prompt]);
 
   useEffect(() => {
     function resize() {
@@ -214,8 +222,12 @@ export function AvatarChat({ avatar, voiceExpression, baselineHour, run, connect
           </article>)}
           {avatar.pending && <p className="avatar-typing">Je prépare la réponse…</p>}
         </div>
-        <button className="button secondary team-briefing-button" type="button" disabled={disabled}
-          onClick={() => void send('Fais le point avec l’équipe')}>Demander un point d’équipe</button>
+        <div className="chat-actions">
+          <button className="button secondary" type="button" disabled={disabled}
+            onClick={() => void send('Fais le point avec l’équipe')}>Demander un point d’équipe</button>
+          {avatar.proposalAvailable && <button className="button primary" type="button" disabled={disabled}
+            onClick={() => void send('Lance la variante')}>Lancer le test</button>}
+        </div>
         <form className="avatar-form" onSubmit={submit}>
           <label className="sr-only" htmlFor="avatar-message">Écrire à la mascotte</label>
           <input ref={input} id="avatar-message" value={draft} maxLength={500} placeholder="Écris une question…" autoComplete="off"

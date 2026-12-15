@@ -3,8 +3,21 @@ import type { SimulationEvent, SimulationSnapshot } from './simulation.ts';
 export const speeds = [1, 30, 60, 120, 240, 1_920] as const;
 export type Speed = (typeof speeds)[number];
 export type SessionStatus = 'ready' | 'running' | 'paused' | 'stopped';
+export interface ServiceParameters { beds: number; doctors: number; transferInterval: number }
+export const demoServiceParameters: Readonly<ServiceParameters> = { beds: 8, doctors: 6, transferInterval: 35 };
+export const serviceParameterMaximums: ServiceParameters = { beds: 64, doctors: 64, transferInterval: 240 };
+
+export function isServiceParameters(value: unknown): value is ServiceParameters {
+  if (typeof value !== 'object' || value === null) return false;
+  return Object.entries(serviceParameterMaximums).every(([key, maximum]) => {
+    const number = (value as Record<string, unknown>)[key];
+    return typeof number === 'number' && Number.isInteger(number) && number >= 1 && number <= maximum;
+  });
+}
+
 export type SessionCommand =
-  | { type: 'start' | 'pause' | 'resume' | 'stop' | 'launch-variant' }
+  | { type: 'start'; parameters?: ServiceParameters }
+  | { type: 'pause' | 'resume' | 'stop' | 'launch-variant' }
   | { type: 'speed'; speed: Speed };
 export type OccupancyAlert = Extract<SimulationEvent, { type: 'occupancy-alert' }>;
 export type OccupancyForecast = Pick<OccupancyAlert, 'minute' | 'threshold' | 'occupied'>;
@@ -26,6 +39,7 @@ export interface SessionState {
   elapsedSeconds: number;
   baselineHour: number;
   capacity: { beds: number; doctors: number };
+  transferInterval: number;
   snapshot: SimulationSnapshot;
   alerts: OccupancyAlert[];
   forecast: { horizonMinutes: number; crossings: OccupancyForecast[] };
@@ -65,6 +79,7 @@ export interface AvatarState {
   expression: AvatarExpression;
   messages: ChatMessage[];
   pending: boolean;
+  proposalAvailable: boolean;
 }
 
 export interface DashboardState extends SessionState {

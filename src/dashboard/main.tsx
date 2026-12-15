@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  Activity, BedDouble, Bell, CircleAlert, Clock3, Cross, Gauge,
+  Activity, ArrowRight, BedDouble, Bell, CircleAlert, Clock3, Cross, Gauge, GitCompareArrows,
   Pause, Play, RotateCcw, Square, Stethoscope, UsersRound, Volume2, VolumeX,
 } from 'lucide-react';
-import { speeds, teamRoles, type DashboardState, type OccupancyAlert, type SessionCommand, type SessionState, type Speed } from '../simulation-protocol.ts';
+import { demoServiceParameters, serviceParameterMaximums, speeds, teamRoles, type DashboardState, type OccupancyAlert, type SessionCommand, type SessionState, type Speed } from '../simulation-protocol.ts';
 import { AvatarChat } from './avatar-chat.tsx';
 import { formatTime } from '../simulation-time.ts';
-import { ScenarioComparison, ScenarioNavigation } from './scenario-comparison.tsx';
+import { ScenarioComparison } from './scenario-comparison.tsx';
 import { ActivityTimeline, ServiceMap } from './service-map.tsx';
 import { useAvatarVoice } from './use-avatar-voice.ts';
 import './styles.css';
@@ -55,19 +55,91 @@ function useSimulation() {
   return { state, connected, busy, error, send };
 }
 
-function SimulationControls({ state, disabled, send }: {
+const serviceFields = [
+  { name: 'beds', label: 'Lits ouverts', Icon: BedDouble, detail: 'Lits utilisables en même temps' },
+  { name: 'doctors', label: 'Médecins en poste', Icon: Stethoscope, detail: 'Médecins présents pendant la simulation' },
+  { name: 'transferInterval', label: 'Cadence des transferts', Icon: Clock3, detail: 'Minutes entre deux créneaux vers l’hospitalisation' },
+] as const;
+
+function ServiceSetup({ state, disabled, send, onReview }: {
   state: SessionState;
   disabled: boolean;
   send: (command: SessionCommand) => void;
+  onReview: () => void;
+}) {
+  const [values, setValues] = useState({
+    beds: String(state.capacity.beds), doctors: String(state.capacity.doctors), transferInterval: String(state.transferInterval),
+  });
+
+  function start(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (disabled) return;
+    send({ type: 'start', parameters: {
+      beds: Number(values.beds), doctors: Number(values.doctors), transferInterval: Number(values.transferInterval),
+    } });
+  }
+
+  return (
+    <div className="service-welcome">
+      <section className="welcome-intro" aria-labelledby="welcome-title">
+        <div>
+          <p className="welcome-role"><UsersRound size={17} aria-hidden="true" /> Ton rôle · Chef de service</p>
+          <h1 id="welcome-title">Pilote ton service d’urgences</h1>
+          <p>Observe l’occupation des lits, écoute le point de l’équipe et teste un transfert supplémentaire quand la situation se tend.</p>
+        </div>
+        <img src="/avatars/mespi-accueil.png" alt="" width="290" height="290" />
+      </section>
+      <section className="service-setup" aria-labelledby="service-setup-title">
+        <h2 id="service-setup-title">Préparer le service</h2>
+        <p>Renseigne les ressources dont dispose ton équipe pour cette simulation.</p>
+        <form className="service-setup-form" onSubmit={start}>
+          {serviceFields.map(({ name, label, Icon, detail }) => (
+            <label key={name} className="service-field">
+              <span className="service-field-icon"><Icon size={20} aria-hidden="true" /></span>
+              <span><strong>{label}</strong><small id={`setup-${name}`}>{detail}</small></span>
+              <input name={name} aria-label={label} aria-describedby={`setup-${name}`} type="number" inputMode="numeric" min={1}
+                max={serviceParameterMaximums[name]} step={1} required disabled={disabled} value={values[name]}
+                onChange={event => setValues({ ...values, [name]: event.target.value })} />
+            </label>
+          ))}
+          <div className="setup-options">
+            <button type="button" className="text-button" disabled={disabled} onClick={() => setValues({
+              beds: String(demoServiceParameters.beds), doctors: String(demoServiceParameters.doctors),
+              transferInterval: String(demoServiceParameters.transferInterval),
+            })}>Utiliser les valeurs de démo</button>
+            <SpeedControl speed={state.speed} disabled={disabled} send={send} />
+          </div>
+          <button className="button primary welcome-start" type="submit" disabled={disabled}>
+            {state.status === 'ready' ? 'Lancer la simulation' : 'Lancer une nouvelle simulation'}<ArrowRight size={19} aria-hidden="true" />
+          </button>
+          <p className="setup-note">Départ à 08:00 · Patients synthétiques</p>
+        </form>
+        {state.status === 'stopped' && <button className="text-button setup-review" type="button" onClick={onReview}>Revoir la dernière simulation</button>}
+      </section>
+    </div>
+  );
+}
+
+function SpeedControl({ speed, disabled, send }: { speed: Speed; disabled: boolean; send: (command: SessionCommand) => void }) {
+  return (
+    <label className="speed-control">
+      <Gauge size={17} aria-hidden="true" /><span>Vitesse</span>
+      <select value={speed} disabled={disabled} onChange={event => send({ type: 'speed', speed: Number(event.target.value) as Speed })}>
+        {speeds.map(option => <option key={option} value={option}>×{option}</option>)}
+      </select>
+    </label>
+  );
+}
+
+function SimulationControls({ state, disabled, send, onSetup }: {
+  state: SessionState;
+  disabled: boolean;
+  send: (command: SessionCommand) => void;
+  onSetup: () => void;
 }) {
   const { status, speed, elapsedSeconds } = state;
-  const actions = {
-    ready: { label: 'Démarrer', action: 'start', Icon: Play },
-    running: { label: 'Mettre en pause', action: 'pause', Icon: Pause },
-    paused: { label: 'Reprendre', action: 'resume', Icon: Play },
-    stopped: { label: 'Redémarrer', action: 'start', Icon: RotateCcw },
-  } as const;
-  const { label, action, Icon } = actions[status];
+  const running = status === 'running';
+  const active = running || status === 'paused';
 
   return (
     <section className="control-panel" aria-label="Commandes de simulation">
@@ -78,21 +150,16 @@ function SimulationControls({ state, disabled, send }: {
       </div>
       <div className="controls">
         <div className="control-actions">
-          <button className="button primary" type="button" disabled={disabled} onClick={() => send({ type: action })}>
-            <Icon size={16} />{label}
-          </button>
-          <button className="button secondary" type="button" disabled={disabled || status === 'ready' || status === 'stopped'}
-            onClick={() => send({ type: 'stop' })}>
-            <Square size={14} />Arrêter
-          </button>
+          {active ? <>
+            <button className="button primary" type="button" disabled={disabled} onClick={() => send({ type: running ? 'pause' : 'resume' })}>
+              {running ? <><Pause size={16} />Mettre en pause</> : <><Play size={16} />Reprendre</>}
+            </button>
+            <button className="button secondary" type="button" disabled={disabled} onClick={() => send({ type: 'stop' })}>
+              <Square size={14} />Arrêter
+            </button>
+          </> : <button className="button primary" type="button" onClick={onSetup}><RotateCcw size={16} />Préparer une nouvelle simulation</button>}
         </div>
-        <label className="speed-control">
-          <Gauge size={17} />
-          <span>Vitesse</span>
-          <select value={speed} disabled={disabled} onChange={event => send({ type: 'speed', speed: Number(event.target.value) as Speed })}>
-            {speeds.map(option => <option key={option} value={option}>×{option}</option>)}
-          </select>
-        </label>
+        <SpeedControl speed={speed} disabled={disabled} send={send} />
       </div>
     </section>
   );
@@ -122,24 +189,41 @@ function Situation({ state }: { state: SessionState }) {
         <div><dt>Urgent</dt><dd>{waiting.urgent}</dd></div>
         <div><dt>Standard</dt><dd>{waiting.standard}</dd></div>
       </dl>
-      {state.forecast.crossings.length > 0 && (
-        <div className="capacity-note">
-          <CircleAlert size={16} aria-hidden="true" />
-          <div>
-            <strong>Projection à {state.forecast.horizonMinutes} min</strong>
-            <ul>
-              {state.forecast.crossings.map(crossing => (
-                <li key={crossing.threshold}>
-                  {crossing.threshold} % d’occupation possibles vers {formatTime(crossing.minute * 60, state.baselineHour)}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      )}
+      <p className="transfer-cadence">Un créneau de transfert toutes les {state.transferInterval} min</p>
       {beds.available === 0 && doctorsAvailable > 0 && beds.boarding > 0 && (
         <p className="capacity-note"><CircleAlert size={16} aria-hidden="true" /><span>Des médecins sont libres, mais tous les lits sont occupés. Les patients en attente de transfert en occupent {beds.boarding}.</span></p>
       )}
+    </section>
+  );
+}
+
+function SituationBrief({ state, onAsk, onTest }: { state: DashboardState; onAsk: () => void; onTest: () => void }) {
+  const { snapshot, forecast, capacity, status, comparison } = state;
+  const active = status === 'running' || status === 'paused';
+  const full = snapshot.beds.available === 0;
+  const atWarning = capacity.beds - snapshot.beds.available >= Math.ceil(capacity.beds * 0.75);
+  const risk = forecast.crossings.find(crossing => crossing.threshold === 100) ?? forecast.crossings[0];
+  const emphasis = full ? ' critical' : risk || atWarning ? ' caution' : '';
+  const heading = full ? 'Tous les lits sont occupés' : risk?.threshold === 100 ? 'Risque de saturation'
+    : risk || atWarning ? 'Occupation des lits sous surveillance' : 'Suivi du service';
+
+  return (
+    <section className={`situation-brief${emphasis}`} aria-labelledby="brief-title">
+      <div className="situation-brief-icon">{emphasis ? <Bell size={22} /> : <Activity size={22} />}</div>
+      <div className="situation-brief-copy">
+        <h2 id="brief-title">{heading}</h2>
+        {risk ? <ul aria-label={`Projection à ${forecast.horizonMinutes} minutes`}>
+          {forecast.crossings.map(crossing => (
+            <li key={crossing.threshold}>{crossing.threshold} % d’occupation possibles vers <strong>{formatTime(crossing.minute * 60, state.baselineHour)}</strong></li>
+          ))}
+        </ul> : <p>{full ? `${snapshot.beds.boarding} patients occupent encore un lit en attendant leur transfert.`
+          : atWarning ? 'Le seuil de vigilance de 75 % est atteint.' : 'Demande un point d’équipe pour comprendre les files et les transferts.'}</p>}
+      </div>
+      <div className="situation-brief-actions">
+        <button type="button" className="button secondary" onClick={onAsk}><UsersRound size={17} aria-hidden="true" />Point d’équipe</button>
+        {active && <button type="button" className="button primary" onClick={onTest}><GitCompareArrows size={17} aria-hidden="true" />Tester un transfert</button>}
+        {comparison && <a className="comparison-link" href="#comparaison">Voir le comparatif</a>}
+      </div>
     </section>
   );
 }
@@ -209,13 +293,26 @@ function AlertsPanel({ alerts, baselineHour }: { alerts: OccupancyAlert[]; basel
 function Dashboard() {
   const { state, connected, busy, error, send } = useSimulation();
   const [chatOpen, setChatOpen] = useState(false);
+  const [chatPrompt, setChatPrompt] = useState<{ text: string }>();
+  const [reviewRun, setReviewRun] = useState<number>();
   const voice = useAvatarVoice(state);
   const voiceLabel = !voice.supported ? 'Voix indisponible' : voice.enabled ? 'Couper le son' : 'Activer la voix';
 
   function sendSimulationCommand(command: SessionCommand) {
     if (command.type === 'pause' || command.type === 'stop') voice.interrupt?.();
+    if (command.type === 'stop') {
+      setChatOpen(false);
+      setChatPrompt(undefined);
+    }
     void send(command);
   }
+
+  function openChat(text?: string) {
+    if (text) setChatPrompt({ text });
+    setChatOpen(true);
+  }
+
+  const showSetup = state?.status === 'ready' || (state?.status === 'stopped' && state.run !== reviewRun);
 
   return (
     <>
@@ -237,16 +334,20 @@ function Dashboard() {
         </div>
       </header>
       <main className="page">
-        <div className="page-heading">
-          <h1>Service des urgences</h1>
-          <span><Activity size={15} /> Données synthétiques</span>
-        </div>
         {error && <p className="command-error" role="alert">{error}</p>}
         {voice.error && <p className="command-error" role="status">{voice.error}</p>}
-        {state ? (
+        {state && showSetup ? (
+          <ServiceSetup key={state.run} state={state} disabled={!connected || busy} send={sendSimulationCommand}
+            onReview={() => setReviewRun(state.run)} />
+        ) : state ? (
           <>
-            <SimulationControls state={state} disabled={!connected || busy} send={sendSimulationCommand} />
-            <ScenarioNavigation />
+            <div className="page-heading">
+              <h1>Service des urgences</h1>
+              <span><Activity size={15} aria-hidden="true" /> Simulation sur données synthétiques</span>
+            </div>
+            <SimulationControls state={state} disabled={!connected || busy} send={sendSimulationCommand} onSetup={() => setReviewRun(undefined)} />
+            <SituationBrief state={state} onAsk={() => openChat('Fais le point avec l’équipe')}
+              onTest={() => openChat(state.avatar.proposalAvailable ? 'Lance la variante' : 'Propose une variante')} />
             <div className="workspace">
               <ServiceMap key={state.run} state={state} />
               <aside className="operational-sidebar" aria-label="Suivi du service">
@@ -254,11 +355,11 @@ function Dashboard() {
                 <ActivityTimeline state={state} />
               </aside>
             </div>
-            <TeamPanel state={state} onOpenChat={() => setChatOpen(true)} />
-            <ScenarioComparison state={state} onOpenChat={() => setChatOpen(true)} />
+            <TeamPanel state={state} onOpenChat={() => openChat()} />
+            <ScenarioComparison state={state} onOpenChat={() => openChat(state.avatar.proposalAvailable ? 'Lance la variante' : 'Propose une variante')} />
             <AlertsPanel alerts={state.alerts} baselineHour={state.baselineHour} />
             <AvatarChat avatar={state.avatar} voiceExpression={voice.expression} baselineHour={state.baselineHour} run={state.run} connected={connected}
-              open={chatOpen} onOpenChange={setChatOpen} />
+              open={chatOpen} prompt={chatPrompt} onOpenChange={setChatOpen} />
           </>
         ) : <p className="loading" role="status">Chargement du tableau de bord…</p>}
       </main>

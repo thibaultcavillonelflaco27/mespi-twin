@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createAvatar, type IntentProvider } from './avatar.ts';
 import { createMacVoice } from './macos-voice.ts';
-import { speeds, type DashboardState, type SessionCommand, type SessionState } from './simulation-protocol.ts';
+import { isServiceParameters, speeds, type DashboardState, type SessionCommand, type SessionState } from './simulation-protocol.ts';
 import { createSession } from './simulation-session.ts';
 
 function sendJson(response: ServerResponse, status: number, body: unknown) {
@@ -13,6 +13,9 @@ function parseCommand(value: unknown): SessionCommand | undefined {
   if (typeof value !== 'object' || value === null || !('type' in value)) return;
   switch (value.type) {
     case 'start':
+      if (!('parameters' in value)) return { type: 'start' };
+      if (isServiceParameters(value.parameters)) return { type: 'start', parameters: value.parameters };
+      return;
     case 'pause':
     case 'resume':
     case 'stop':

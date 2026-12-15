@@ -123,7 +123,8 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
     },
     read(state: SessionState): AvatarState {
       observe(state);
-      return { conversationId, expression: expression(state), messages: [...messages], pending };
+      const proposalAvailable = proposalRun === state.run && (state.status === 'running' || state.status === 'paused');
+      return { conversationId, expression: expression(state), messages: [...messages], pending, proposalAvailable };
     },
     async submit(question: string, state: SessionState, launch: (referenceRun: number) => SessionState | undefined) {
       if (pending) return;

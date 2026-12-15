@@ -13,10 +13,10 @@ npm ci
 npm run dev
 ```
 
-1. Choisis la vitesse **×240** et clique sur **Démarrer**. La simulation commence à 08:00 et une seconde réelle représente quatre minutes simulées à cette vitesse.
+1. Dans **Préparer le service**, choisis les lits ouverts, les médecins en poste et la cadence des transferts. Pour reproduire les résultats ci-dessous, clique sur **Utiliser les valeurs de démo**, règle la vitesse sur **×240** et clique sur **Lancer la simulation**. Le service démarre à 08:00 et une seconde réelle représente quatre minutes simulées à cette vitesse.
 2. Mets la simulation en pause pendant quelques secondes. L’heure et le plan doivent rester figés. Sélectionne un lit pour voir le patient présent et l’heure de début de son état. Clique sur **Reprendre** pour suivre les nouveaux mouvements.
 3. Vérifie le journal des alertes. Le premier seuil de **75 %** apparaît à **08:23** avec **6 lits sur 8** occupés. Le premier seuil de **100 %** apparaît à **09:06** avec **8 lits sur 8** occupés.
-4. Clique sur **Arrêter** pour conserver l’état atteint. **Redémarrer** remet l’horloge à 08:00 et rejoue les mêmes arrivées synthétiques.
+4. Clique sur **Arrêter**. Tu peux revoir la dernière simulation ou en lancer une nouvelle à 08:00. Le formulaire reprend tes réglages.
 
 La démo simule un pic d’arrivées entre 08:00 et 09:30, puis espace les arrivées en journée et le soir. Ces rythmes sont des hypothèses synthétiques de démonstration. La file continue d’évoluer selon les arrivées, la prise en charge et les transferts.
 
@@ -24,8 +24,8 @@ Le plan est schématique. Chaque box affiche un lit attribué par le moteur. Un 
 
 ## Tester la comparaison
 
-1. Démarre la simulation. La mascotte peut proposer de tester un créneau supplémentaire lors d’une alerte prédictive. Tu peux aussi écrire **« Propose une variante »** dans le chat.
-2. Écris **« Lance la variante »** pendant la simulation ou en pause. Le moteur compare immédiatement les 60 prochaines minutes simulées avec les mêmes arrivées, en ajoutant un seul créneau dans la variante.
+1. Lance la simulation. Sous l’horloge, clique sur **Tester un transfert** pour ouvrir le fil avec le message adapté à la situation. La mascotte peut aussi proposer l’essai lors d’une alerte prédictive.
+2. À la suite d’une proposition, clique sur **Lancer le test** ou écris **« Lance la variante »**. Le moteur compare immédiatement les 60 prochaines minutes simulées avec les mêmes arrivées, en ajoutant un seul créneau dans la variante.
 3. Clique sur **Voir le résultat** dans la réponse de la mascotte. Le tableau indique l’heure du créneau et les écarts de saturation, d’attente avant consultation, d’attente de transfert et de nombre de transferts.
 
 Pour reproduire le cas de recette, mets la simulation en pause pendant la minute **08:36** et lance le test. De 08:36 à 09:36, le créneau de 08:55 ramène la durée de saturation de **2 à 0 min** et l’attente cumulée de transfert de **143 à 102 min**. L’attente avant consultation est de **1 min** dans les deux cas. Les transferts passent de **1 à 2**.

@@ -1,4 +1,4 @@
-import { ArrowDown, GitCompareArrows } from 'lucide-react';
+import { GitCompareArrows } from 'lucide-react';
 import type { ScenarioResult, SessionState } from '../simulation-protocol.ts';
 import { formatTime } from '../simulation-time.ts';
 
@@ -12,14 +12,6 @@ const metrics: { key: keyof ScenarioResult; label: string; unit?: string }[] = [
   { key: 'transfers', label: 'Transferts effectués' },
 ];
 
-export function ScenarioNavigation() {
-  return (
-    <nav className="scenario-navigation" aria-label="Aide à la décision">
-      <a className="comparison-link" href="#comparaison">Tester une décision <ArrowDown size={14} aria-hidden="true" /></a>
-    </nav>
-  );
-}
-
 export function ScenarioComparison({ state, onOpenChat }: { state: SessionState; onOpenChat: () => void }) {
   const { comparison, baselineHour, status } = state;
   const canTest = status === 'running' || status === 'paused';
@@ -30,14 +22,13 @@ export function ScenarioComparison({ state, onOpenChat }: { state: SessionState;
       <div className="comparison-heading">
         <div>
           <div className="panel-heading"><GitCompareArrows size={20} aria-hidden="true" /><h2 id="comparison-title">Tester une décision</h2></div>
-          <p>Compare l’heure qui suit avec les mêmes patients et les mêmes arrivées.</p>
+          <p>Compare l’effet d’un transfert supplémentaire sur la prochaine heure simulée.</p>
         </div>
-        {canTest && <button className="button primary" type="button" onClick={onOpenChat}>Parler à la mascotte</button>}
+        {canTest && <button className="button secondary" type="button" onClick={onOpenChat}>{comparison ? 'Préparer un nouveau test' : 'Préparer le test'}</button>}
       </div>
       <p className="comparison-status" role="status">
         {comparison ? `Projection de ${time(comparison.startMinute)} à ${time(comparison.endMinute)}. Créneau testé à ${time(comparison.extraTransferMinute)}.`
-          : canTest ? 'Dans le chat, écris « Propose une variante », puis « Lance la variante ».'
-            : 'Démarre la simulation pour tester l’effet d’un créneau de transfert supplémentaire.'}
+          : canTest ? 'La mascotte te guide jusqu’au comparatif dans le fil de discussion.' : 'Aucun test pour cette simulation.'}
       </p>
       {comparison && <table className="comparison-table" aria-label="Effet projeté du créneau supplémentaire">
         <thead>

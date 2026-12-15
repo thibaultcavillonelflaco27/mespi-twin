@@ -1,20 +1,20 @@
 import { generatePatientArrivals, type ArrivalInterval } from './patient-arrivals.ts';
 import { createSimulation, type Simulation, type SimulationSnapshot } from './simulation.ts';
+import { demoServiceParameters, isServiceParameters } from './simulation-protocol.ts';
 import type {
-  ComparisonState, OccupancyAlert, OccupancyForecast, PatientEvent, ScenarioResult, SessionCommand, SessionState, SessionStatus, Speed,
+  ComparisonState, OccupancyAlert, OccupancyForecast, PatientEvent, ScenarioResult, ServiceParameters, SessionCommand, SessionState, SessionStatus, Speed,
 } from './simulation-protocol.ts';
 
-const capacity = { beds: 8, doctors: 6 };
 const baselineHour = 8;
 const demoSeed = 17;
 const comparisonHorizon = 60;
-const transferInterval = 35;
 const forecastHorizon = 30;
 const alertHistoryLimit = 50;
 const activityHistoryLimit = 36;
 
 interface Run {
   id: number;
+  parameters: ServiceParameters;
   status: SessionStatus;
   engine: Simulation;
   snapshot: SimulationSnapshot;
@@ -32,25 +32,25 @@ function demoArrivalInterval(minute: number): ArrivalInterval {
   return [8, 15];
 }
 
-function* transferSlots(extraMinute?: number) {
+function* transferSlots(transferInterval: number, extraMinute?: number) {
   for (let minute = transferInterval; ; minute += transferInterval) {
-    if (extraMinute !== undefined && extraMinute > minute - transferInterval && extraMinute < minute) yield extraMinute;
+    if (extraMinute !== undefined && extraMinute > minute - transferInterval && extraMinute <= minute) yield extraMinute;
     yield minute;
   }
 }
 
-function createEngine(extraTransferMinute?: number) {
+function createEngine({ beds, doctors, transferInterval }: ServiceParameters, extraTransferMinute?: number) {
   return createSimulation({
-    ...capacity,
+    beds, doctors,
     arrivals: generatePatientArrivals(demoSeed, demoArrivalInterval),
-    transferSlots: transferSlots(extraTransferMinute),
+    transferSlots: transferSlots(transferInterval, extraTransferMinute),
   });
 }
 
-function createRun(id: number): Run {
-  const engine = createEngine();
+function createRun(id: number, parameters: ServiceParameters): Run {
+  const engine = createEngine(parameters);
   return {
-    id, engine, snapshot: engine.getSnapshot(), status: 'ready', elapsedMs: 0,
+    id, parameters: { ...parameters }, engine, snapshot: engine.getSnapshot(), status: 'ready', elapsedMs: 0,
     alerts: [], activity: [], comparison: null,
   };
 }
@@ -61,7 +61,7 @@ function forecastOccupancy(run: Run): SessionState['forecast'] {
 
   const minute = run.snapshot.minute;
   const target = minute + forecastHorizon;
-  const projection = run.projection ??= { engine: createEngine(), through: -1, crossings: [] };
+  const projection = run.projection ??= { engine: createEngine(run.parameters), through: -1, crossings: [] };
   if (target > projection.through) {
     projection.crossings = projection.crossings.filter(crossing => crossing.minute > minute);
     for (const event of projection.engine.advanceTo(target).events) {
@@ -73,22 +73,25 @@ function forecastOccupancy(run: Run): SessionState['forecast'] {
     projection.through = target;
   }
 
-  const occupied = capacity.beds - run.snapshot.beds.available;
+  const bedCount = run.parameters.beds;
+  const occupied = bedCount - run.snapshot.beds.available;
   for (const crossing of projection.crossings) {
-    if (occupied >= Math.ceil(capacity.beds * crossing.threshold / 100)) continue;
+    if (occupied >= Math.ceil(bedCount * crossing.threshold / 100)) continue;
     if (!forecast.crossings.some(item => item.threshold === crossing.threshold)) forecast.crossings.push(crossing);
   }
   return forecast;
 }
 
-function projectWindow(engine: Simulation, startMinute: number, endMinute: number) {
+function projectWindow(parameters: ServiceParameters, startMinute: number, endMinute: number, extraTransferMinute?: number) {
+  const engine = createEngine(parameters, extraTransferMinute);
+  const { transferInterval } = parameters;
   let { snapshot } = engine.advanceTo(startMinute);
   const initial = snapshot.metrics;
   let saturatedMinutes = 0;
   let transferOpportunity: number | undefined;
   for (let minute = startMinute + 1; minute <= endMinute; minute += 1) {
     if (snapshot.beds.available === 0) saturatedMinutes += 1;
-    if (transferOpportunity === undefined && snapshot.beds.boarding > 0 && minute % transferInterval !== 0) {
+    if (transferOpportunity === undefined && snapshot.beds.boarding > 0 && (transferInterval === 1 || minute % transferInterval !== 0)) {
       transferOpportunity = minute;
     }
     ({ snapshot } = engine.advanceTo(minute));
@@ -105,10 +108,12 @@ function projectWindow(engine: Simulation, startMinute: number, endMinute: numbe
 function compareTransfer(run: Run): ComparisonState {
   const startMinute = run.snapshot.minute;
   const endMinute = startMinute + comparisonHorizon;
-  const reference = projectWindow(createEngine(), startMinute, endMinute);
+  const { transferInterval } = run.parameters;
+  const reference = projectWindow(run.parameters, startMinute, endMinute);
   const nextMinute = startMinute + 1;
-  const extraTransferMinute = reference.transferOpportunity ?? (nextMinute % transferInterval === 0 ? nextMinute + 1 : nextMinute);
-  const variant = projectWindow(createEngine(extraTransferMinute), startMinute, endMinute);
+  const extraTransferMinute = reference.transferOpportunity
+    ?? (transferInterval > 1 && nextMinute % transferInterval === 0 ? nextMinute + 1 : nextMinute);
+  const variant = projectWindow(run.parameters, startMinute, endMinute, extraTransferMinute);
   return { startMinute, endMinute, extraTransferMinute, reference: reference.metrics, variant: variant.metrics };
 }
 
@@ -133,7 +138,7 @@ function advanceRun(run: Run, simulatedMs: number) {
 
 export function createSession(now = () => performance.now()) {
   let nextRunId = 0;
-  let run = createRun(nextRunId++);
+  let run = createRun(nextRunId++, demoServiceParameters);
   let speed: Speed = 60;
   let lastSample = now();
 
@@ -146,9 +151,10 @@ export function createSession(now = () => performance.now()) {
 
   function state(): SessionState {
     const { id, status, elapsedMs, snapshot, alerts, activity, comparison } = run;
+    const { beds, doctors, transferInterval } = run.parameters;
     return {
       run: id, status, speed, elapsedSeconds: Math.floor(elapsedMs / 1_000), baselineHour,
-      capacity, snapshot, alerts: [...alerts], activity: [...activity], forecast: forecastOccupancy(run), comparison,
+      capacity: { beds, doctors }, transferInterval, snapshot, alerts: [...alerts], activity: [...activity], forecast: forecastOccupancy(run), comparison,
       nextTransferMinute: (Math.floor(snapshot.minute / transferInterval) + 1) * transferInterval,
     };
   }
@@ -163,7 +169,8 @@ export function createSession(now = () => performance.now()) {
       switch (command.type) {
         case 'start':
           if (run.status !== 'ready' && run.status !== 'stopped') return;
-          run = createRun(nextRunId++);
+          if (command.parameters !== undefined && !isServiceParameters(command.parameters)) return;
+          run = createRun(nextRunId++, command.parameters ?? run.parameters);
           run.status = 'running';
           advanceEngine(run, 0);
           break;

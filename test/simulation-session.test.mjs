@@ -2,6 +2,36 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSession } from '../src/simulation-session.ts';
 
+test('les paramètres du service pilotent le plan, les projections et le comparatif', () => {
+  let realMs = 0;
+  const session = createSession(() => realMs);
+  const parameters = { beds: 3, doctors: 2, transferInterval: 20 };
+  assert.equal(session.dispatch({ type: 'start', parameters: { ...parameters, beds: 0 } }), undefined);
+  assert.equal(session.read().status, 'ready');
+
+  const start = session.dispatch({ type: 'start', parameters });
+  assert.deepEqual(start.capacity, { beds: 3, doctors: 2 });
+  assert.equal(start.snapshot.positions.beds.length, 3);
+  assert.equal(start.snapshot.doctorsAvailable + start.snapshot.beds.inConsultation, 2);
+  assert.equal(start.nextTransferMinute, 20);
+  assert.equal(session.dispatch({ type: 'start', parameters: { ...parameters, doctors: 8 } }), undefined);
+
+  realMs = 36_000;
+  const comparison = session.dispatch({ type: 'launch-variant' }).comparison;
+  assert.equal(comparison.extraTransferMinute, 70);
+  assert.equal(comparison.reference.saturatedMinutes, 11);
+  assert.equal(comparison.variant.saturatedMinutes, 1);
+
+  realMs = 40_000;
+  assert.deepEqual(session.read().forecast.crossings, [{ minute: 69, threshold: 100, occupied: 3 }]);
+  realMs = 69_000;
+  assert.equal(session.read().alerts[0].capacity, 3);
+  session.dispatch({ type: 'stop' });
+  assert.deepEqual(session.dispatch({ type: 'start' }).capacity, start.capacity);
+  session.dispatch({ type: 'stop' });
+  assert.equal(session.dispatch({ type: 'start', parameters: { ...parameters, beds: 12 } }).snapshot.positions.beds.length, 12);
+});
+
 test('les commandes préservent l’heure à la pause et appliquent la nouvelle vitesse à la reprise', () => {
   let realMs = 0;
   const session = createSession(() => realMs);
