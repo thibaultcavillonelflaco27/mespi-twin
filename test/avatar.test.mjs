@@ -112,11 +112,13 @@ test('une alerte propose un test que la confirmation exécute une seule fois', a
   await message('Lance la variante');
   assert.match(answer().text, /Demande-moi de proposer/);
   session.dispatch({ type: 'start' });
-  assert.match(answer().text, /Lance la variante/);
+  assert.match(answer().text, /Lance le comparatif/);
   time = 36_000;
   await message('Lance la variante');
   assert.match(answer().text, /comparatif est prêt.*08:36 à 09:36/);
   assert.equal(answer().comparisonReady, true);
+  await message('Quels sont les résultats ?');
+  assert.match(answer().text, /fonctionnement habituel.*transfert supplémentaire.*médecin de renfort/);
   await message('Lance la variante');
   assert.match(answer().text, /dernier résultat/);
   assert.equal(launches, 1);

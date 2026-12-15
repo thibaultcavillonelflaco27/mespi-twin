@@ -1,5 +1,5 @@
 import { generatePatientArrivals, type ArrivalInterval } from './patient-arrivals.ts';
-import { createSimulation, type Simulation, type SimulationSnapshot } from './simulation.ts';
+import { createSimulation, type DoctorReinforcement, type Simulation, type SimulationSnapshot } from './simulation.ts';
 import { demoServiceParameters, isServiceParameters } from './simulation-protocol.ts';
 import type {
   ComparisonState, OccupancyAlert, OccupancyForecast, PatientEvent, ScenarioResult, ServiceParameters, SessionCommand, SessionState, SessionStatus, Speed,
@@ -8,6 +8,7 @@ import type {
 const baselineHour = 8;
 const demoSeed = 17;
 const comparisonHorizon = 60;
+const reinforcementDuration = 30;
 const forecastHorizon = 30;
 const alertHistoryLimit = 50;
 const activityHistoryLimit = 36;
@@ -39,11 +40,13 @@ function* transferSlots(transferInterval: number, extraMinute?: number) {
   }
 }
 
-function createEngine({ beds, doctors, transferInterval }: ServiceParameters, extraTransferMinute?: number) {
+function createEngine({ beds, doctors, transferInterval }: ServiceParameters,
+  options: { extraTransferMinute?: number; doctorReinforcement?: DoctorReinforcement } = {}) {
   return createSimulation({
     beds, doctors,
     arrivals: generatePatientArrivals(demoSeed, demoArrivalInterval),
-    transferSlots: transferSlots(transferInterval, extraTransferMinute),
+    transferSlots: transferSlots(transferInterval, options.extraTransferMinute),
+    doctorReinforcement: options.doctorReinforcement,
   });
 }
 
@@ -82,8 +85,9 @@ function forecastOccupancy(run: Run): SessionState['forecast'] {
   return forecast;
 }
 
-function projectWindow(parameters: ServiceParameters, startMinute: number, endMinute: number, extraTransferMinute?: number) {
-  const engine = createEngine(parameters, extraTransferMinute);
+function projectWindow(parameters: ServiceParameters, startMinute: number, endMinute: number,
+  options?: Parameters<typeof createEngine>[1]) {
+  const engine = createEngine(parameters, options);
   const { transferInterval } = parameters;
   let { snapshot } = engine.advanceTo(startMinute);
   const initial = snapshot.metrics;
@@ -105,7 +109,7 @@ function projectWindow(parameters: ServiceParameters, startMinute: number, endMi
   return { metrics, transferOpportunity };
 }
 
-function compareTransfer(run: Run): ComparisonState {
+function compareDecisions(run: Run): ComparisonState {
   const startMinute = run.snapshot.minute;
   const endMinute = startMinute + comparisonHorizon;
   const { transferInterval } = run.parameters;
@@ -113,8 +117,11 @@ function compareTransfer(run: Run): ComparisonState {
   const nextMinute = startMinute + 1;
   const extraTransferMinute = reference.transferOpportunity
     ?? (transferInterval > 1 && nextMinute % transferInterval === 0 ? nextMinute + 1 : nextMinute);
-  const variant = projectWindow(run.parameters, startMinute, endMinute, extraTransferMinute);
-  return { startMinute, endMinute, extraTransferMinute, reference: reference.metrics, variant: variant.metrics };
+  const variant = projectWindow(run.parameters, startMinute, endMinute, { extraTransferMinute });
+  const doctorReinforcement = { startMinute: nextMinute, endMinute: nextMinute + reinforcementDuration };
+  const reinforcement = projectWindow(run.parameters, startMinute, endMinute, { doctorReinforcement });
+  return { startMinute, endMinute, extraTransferMinute, doctorReinforcement,
+    reference: reference.metrics, variant: variant.metrics, reinforcement: reinforcement.metrics };
 }
 
 function advanceEngine(run: Run, minute: number) {
@@ -188,7 +195,7 @@ export function createSession(now = () => performance.now()) {
           break;
         case 'launch-variant':
           if (run.status !== 'running' && run.status !== 'paused') return;
-          run.comparison = compareTransfer(run);
+          run.comparison = compareDecisions(run);
           break;
         case 'speed':
           speed = command.speed;

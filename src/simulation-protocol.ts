@@ -1,4 +1,4 @@
-import type { SimulationEvent, SimulationSnapshot } from './simulation.ts';
+import type { DoctorReinforcement, SimulationEvent, SimulationSnapshot } from './simulation.ts';
 
 export const speeds = [1, 30, 60, 120, 240, 1_920] as const;
 export type Speed = (typeof speeds)[number];
@@ -30,6 +30,8 @@ export interface ComparisonState {
   extraTransferMinute: number;
   reference: ScenarioResult;
   variant: ScenarioResult;
+  reinforcement: ScenarioResult;
+  doctorReinforcement: DoctorReinforcement;
 }
 
 export interface SessionState {

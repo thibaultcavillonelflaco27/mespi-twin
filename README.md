@@ -24,11 +24,11 @@ Le plan est schématique. Chaque box affiche un lit attribué par le moteur. Un 
 
 ## Tester la comparaison
 
-1. Lance la simulation. Sous l’horloge, clique sur **Tester un transfert** pour ouvrir le fil avec le message adapté à la situation. La mascotte peut aussi proposer l’essai lors d’une alerte prédictive.
-2. À la suite d’une proposition, clique sur **Lancer le test** ou écris **« Lance la variante »**. Le moteur compare immédiatement les 60 prochaines minutes simulées avec les mêmes arrivées, en ajoutant un seul créneau dans la variante.
-3. Clique sur **Voir le résultat** dans la réponse de la mascotte. Le tableau indique l’heure du créneau et les écarts de saturation, d’attente avant consultation, d’attente de transfert et de nombre de transferts.
+1. Lance la simulation. Sous l’horloge, clique sur **Comparer les options**. La mascotte peut aussi proposer le test lors d’une alerte prédictive.
+2. Clique sur **Lancer le test** à la suite d’une proposition ou écris **« Lance le comparatif »**. Le moteur simule trois trajectoires sur la prochaine heure, avec les mêmes patients et les mêmes arrivées. Il teste le fonctionnement habituel, un créneau de transfert supplémentaire et l’arrivée d’un médecin de renfort pour 30 minutes à partir de la minute suivante.
+3. Clique sur **Voir le résultat** dans la réponse de la mascotte. Le tableau affiche les écarts de saturation, d’attente avant consultation, d’attente de transfert et de nombre de transferts.
 
-Pour reproduire le cas de recette, mets la simulation en pause pendant la minute **08:36** et lance le test. De 08:36 à 09:36, le créneau de 08:55 ramène la durée de saturation de **2 à 0 min** et l’attente cumulée de transfert de **143 à 102 min**. L’attente avant consultation est de **1 min** dans les deux cas. Les transferts passent de **1 à 2**.
+Avec les valeurs de démo, mets la simulation en pause à **09:06**. Le créneau ajouté ramène l’attente cumulée de transfert de **247 à 188 min**, tandis que le renfort laisse cette valeur à 247 min. Pour tester une autre situation, démarre avec **8 lits, 2 médecins et un créneau toutes les 35 minutes**, puis mets en pause à **08:12**. Le renfort ramène l’attente cumulée avant consultation de **351 à 250 min**. Elle atteint 351 min dans le scénario de transfert supplémentaire.
 
 ## Tester la mascotte et le chat
 
@@ -58,8 +58,8 @@ npm run build
 
 1. Démarrer la simulation en tant que chef de service. Le tableau de bord signale les seuils de 75 % et de 100 %.
 2. Ouvrir le fil depuis **Coordination des urgences** et cliquer sur **Demander un point d’équipe**. La mascotte relaie les observations de l’infirmier d’accueil, du médecin urgentiste et du gestionnaire des lits. Le premier franchissement de 100 % déclenche aussi un point d’équipe.
-3. Comme chef de service, décider quand tester un créneau supplémentaire et écrire **« Lance la variante »** après la proposition de la mascotte.
-4. Afficher le comparatif de l’heure qui suit et repérer les effets du créneau sur la saturation, les files et les transferts.
+3. Comme chef de service, cliquer sur **Lancer le test** après la proposition de la mascotte.
+4. Afficher le comparatif de l’heure qui suit et repérer l’effet de chaque action sur la saturation, les files et les transferts.
 
 ## Documentation
 

@@ -14,7 +14,7 @@ export function localIntent(text: string): AvatarSubject {
   if (bed) return { kind: 'bed', id: Number(bed[1]) };
   const patient = /\bp\s*(\d+)\b|\bpatient\s+(?:(?:n|no|numero)\s+)?(\d+)\b/.exec(text);
   if (patient) return { kind: 'patient', id: `P${Number(patient[1] ?? patient[2])}` };
-  if (/\b(propos\w*|essay\w*|test\w*|ajout\w*|augment\w*|acceler\w*)\b.*\b(variante|creneaux?|transferts?)\b/.test(text)) return 'proposal';
+  if (/\b(propos\w*|essay\w*|test\w*|ajout\w*|augment\w*|acceler\w*)\b.*\b(variante|comparatif|renfort|creneaux?|transferts?)\b/.test(text)) return 'proposal';
   if (/\b(compar\w*|bilan|bilans|resultat|resultats|variante)\b/.test(text)) return 'comparison';
   if (/\bboarding\b|\battente (d un|de) transfert\b|adm(?:is|ises) .*attend/.test(text)) return 'boarding';
   if (/\b(delais?|combien de temps|depuis combien de temps|plus longtemps)\b/.test(text)
@@ -118,9 +118,10 @@ export function explainState(intent: AvatarSubject, state: SessionState) {
       return `Dernier mouvement à ${formatTime(latest.minute * 60, baselineHour)} : ${labels[latest.type].toLowerCase()} du patient ${latest.patientId}${bed}.`;
     }
     case 'comparison': {
-      if (!comparison) return 'Tu peux me demander de proposer une variante pour comparer les effets d’un créneau supplémentaire sur la prochaine heure simulée.';
-      const { reference, variant, startMinute, endMinute } = comparison;
-      return `De ${clock(startMinute)} à ${clock(endMinute)}, le test fait passer le temps avec tous les lits occupés de ${reference.saturatedMinutes} à ${variant.saturatedMinutes} min, l’attente cumulée avant consultation de ${reference.waitingMinutes} à ${variant.waitingMinutes} min et l’attente de transfert de ${reference.boardingMinutes} à ${variant.boardingMinutes} min.`;
+      if (!comparison) return 'Demande-moi de proposer un comparatif pour tester un transfert supplémentaire et un renfort médical sur la prochaine heure simulée.';
+      const { reference, variant, reinforcement, startMinute, endMinute } = comparison;
+      const summary = (result: typeof reference) => `${result.saturatedMinutes} min à saturation, ${result.waitingMinutes} min d’attente cumulée avant consultation et ${result.boardingMinutes} min d’attente cumulée de transfert`;
+      return `Pour la période de ${clock(startMinute)} à ${clock(endMinute)}. En fonctionnement habituel, ${summary(reference)}. Avec un transfert supplémentaire, ${summary(variant)}. Avec un médecin de renfort, ${summary(reinforcement)}.`;
     }
     default:
       return 'Cette question sort du périmètre des données simulées, ou je ne l’ai pas comprise. Tu peux préciser ce que tu veux regarder, par exemple le délai avant consultation ou le dernier transfert.';

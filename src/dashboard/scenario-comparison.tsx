@@ -16,44 +16,52 @@ export function ScenarioComparison({ state, onOpenChat }: { state: SessionState;
   const { comparison, baselineHour, status } = state;
   const canTest = status === 'running' || status === 'paused';
   const time = (minute: number) => formatTime(minute * 60, baselineHour);
+  const options = comparison ? [
+    { key: 'transfer', title: 'Transfert en plus', detail: `Créneau à ${time(comparison.extraTransferMinute)}`, result: comparison.variant },
+    { key: 'reinforcement', title: 'Renfort médical', detail: `1 médecin de ${time(comparison.doctorReinforcement.startMinute)} à ${time(comparison.doctorReinforcement.endMinute)}`, result: comparison.reinforcement },
+  ] : [];
 
   return (
     <section className="panel comparison-panel" id="comparaison" aria-labelledby="comparison-title">
       <div className="comparison-heading">
         <div>
           <div className="panel-heading"><GitCompareArrows size={20} aria-hidden="true" /><h2 id="comparison-title">Tester une décision</h2></div>
-          <p>Compare l’effet d’un transfert supplémentaire sur la prochaine heure simulée.</p>
+          <p>Compare le fonctionnement habituel, un transfert supplémentaire et un renfort médical sur la prochaine heure simulée.</p>
         </div>
         {canTest && <button className="button secondary" type="button" onClick={onOpenChat}>{comparison ? 'Préparer un nouveau test' : 'Préparer le test'}</button>}
       </div>
       <p className="comparison-status" role="status">
-        {comparison ? `Projection de ${time(comparison.startMinute)} à ${time(comparison.endMinute)}. Créneau testé à ${time(comparison.extraTransferMinute)}.`
+        {comparison ? `Projection de ${time(comparison.startMinute)} à ${time(comparison.endMinute)}. Même situation de départ et mêmes arrivées.`
           : canTest ? 'La mascotte te guide jusqu’au comparatif dans le fil de discussion.' : 'Aucun test pour cette simulation.'}
       </p>
-      {comparison && <table className="comparison-table" aria-label="Effet projeté du créneau supplémentaire">
+      {comparison && <div className="comparison-scroll" role="region" aria-label="Résultats du comparatif" tabIndex={0}>
+      <table className="comparison-table" aria-label="Effets projetés des décisions">
         <thead>
           <tr>
             <th scope="col">Indicateur</th>
-            <th scope="col">Sans créneau ajouté</th>
-            <th scope="col">Avec le créneau<span>Écart par rapport à la référence</span></th>
+            <th scope="col">Fonctionnement habituel</th>
+            {options.map(option => <th key={option.key} scope="col">{option.title}<span>{option.detail}</span></th>)}
           </tr>
         </thead>
         <tbody>
           {metrics.map(({ key, label, unit }) => {
-            const difference = comparison.variant[key] - comparison.reference[key];
             const suffix = unit ? ` ${unit}` : '';
             return (
               <tr key={key}>
                 <th scope="row">{label}</th>
                 <td>{number.format(comparison.reference[key])}{suffix}</td>
-                <td>{number.format(comparison.variant[key])}{suffix}
-                  <span className="comparison-difference">{difference === 0 ? 'Aucun écart' : `${signedNumber.format(difference)}${suffix}`}</span>
-                </td>
+                {options.map(option => {
+                  const difference = option.result[key] - comparison.reference[key];
+                  return <td key={option.key}>{number.format(option.result[key])}{suffix}
+                    <span className="comparison-difference">{difference === 0 ? 'Aucun écart' : `${signedNumber.format(difference)}${suffix}`}</span>
+                  </td>;
+                })}
               </tr>
             );
           })}
         </tbody>
-      </table>}
+      </table>
+      </div>}
     </section>
   );
 }

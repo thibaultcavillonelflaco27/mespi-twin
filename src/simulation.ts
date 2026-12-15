@@ -9,6 +9,8 @@ export interface PatientArrival {
   outcome: Outcome;
 }
 
+export interface DoctorReinforcement { startMinute: number; endMinute: number }
+
 export interface SimulationConfig {
   beds: number;
   doctors: number;
@@ -16,6 +18,7 @@ export interface SimulationConfig {
   arrivals: Iterable<PatientArrival>;
   /** Ordered transfer minutes. Repeated minutes provide multiple slots at that time. */
   transferSlots: Iterable<number>;
+  doctorReinforcement?: DoctorReinforcement;
 }
 
 export type SimulationEvent =
@@ -80,9 +83,13 @@ function* slotsInOrder(slots: Iterable<number>) {
 }
 
 export function createSimulation(config: SimulationConfig): Simulation {
-  const { beds: bedCapacity, doctors: doctorCapacity } = config;
+  const { beds: bedCapacity, doctors: doctorCapacity, doctorReinforcement } = config;
   assertIntegerAtLeast(bedCapacity, 1, 'Bed capacity');
   assertIntegerAtLeast(doctorCapacity, 1, 'Doctor capacity');
+  if (doctorReinforcement) {
+    assertIntegerAtLeast(doctorReinforcement.startMinute, 1, 'Reinforcement start minute');
+    assertIntegerAtLeast(doctorReinforcement.endMinute, doctorReinforcement.startMinute + 1, 'Reinforcement end minute');
+  }
 
   const arrivals = arrivalsInOrder(config.arrivals);
   const slots = slotsInOrder(config.transferSlots);
@@ -90,7 +97,7 @@ export function createSimulation(config: SimulationConfig): Simulation {
   let nextSlot = slots.next();
   const waiting: Record<Severity, PatientArrival[]> = { critical: [], urgent: [], standard: [] };
   const boarding: { bedId: number; patient: PatientArrival; sinceMinute: number }[] = [];
-  let consultations: { bedId: number; patient: PatientArrival; sinceMinute: number; endMinute: number }[] = [];
+  let consultations: { bedId: number; patient: PatientArrival; sinceMinute: number; endMinute: number; withReinforcement: boolean }[] = [];
   const bedIds = Array.from({ length: bedCapacity }, (_, index) => index + 1);
   let minute = 0;
   let previousOccupancy = 0;
@@ -147,17 +154,29 @@ export function createSimulation(config: SimulationConfig): Simulation {
     }
   }
 
+  function availableDoctors() {
+    const reinforcementBusy = consultations.some(consultation => consultation.withReinforcement);
+    const regular = doctorCapacity - consultations.length + Number(reinforcementBusy);
+    const reinforcement = !!doctorReinforcement && !reinforcementBusy
+      && minute >= doctorReinforcement.startMinute && minute < doctorReinforcement.endMinute;
+    return { regular, reinforcement };
+  }
+
   function startConsultations(events: SimulationEvent[]) {
     const occupied = new Set([...consultations, ...boarding].map(({ bedId }) => bedId));
+    let { regular, reinforcement } = availableDoctors();
     for (const bedId of bedIds) {
-      if (consultations.length >= doctorCapacity) break;
+      if (regular === 0 && !reinforcement) break;
       if (occupied.has(bedId)) continue;
       const severity = severities.find(level => waiting[level].length > 0);
       if (severity === undefined) break;
       const patient = waiting[severity].shift()!;
       const endMinute = minute + patient.consultationMinutes;
       assertIntegerAtLeast(endMinute, minute, 'Consultation end minute');
-      consultations.push({ bedId, patient, sinceMinute: minute, endMinute });
+      const withReinforcement = regular === 0;
+      if (withReinforcement) reinforcement = false;
+      else regular -= 1;
+      consultations.push({ bedId, patient, sinceMinute: minute, endMinute, withReinforcement });
       events.push({ type: 'consultation-start', minute, patientId: patient.id, bedId });
     }
   }
@@ -178,6 +197,7 @@ export function createSimulation(config: SimulationConfig): Simulation {
       nextArrival.done ? Infinity : nextArrival.value.minute,
       nextSlot.done ? Infinity : nextSlot.value,
     );
+    if (doctorReinforcement && minute < doctorReinforcement.startMinute) next = Math.min(next, doctorReinforcement.startMinute);
     for (const consultation of consultations) {
       next = Math.min(next, consultation.endMinute);
     }
@@ -185,6 +205,7 @@ export function createSimulation(config: SimulationConfig): Simulation {
   }
 
   function snapshot(): SimulationSnapshot {
+    const { regular, reinforcement } = availableDoctors();
     const occupants = new Map<number, BedPosition['occupant']>();
     for (const { bedId, patient, sinceMinute } of consultations) {
       occupants.set(bedId, { id: patient.id, severity: patient.severity, sinceMinute, phase: 'consultation' });
@@ -208,7 +229,7 @@ export function createSimulation(config: SimulationConfig): Simulation {
         waiting: severities.flatMap(severity => waiting[severity].map(({ id, minute: sinceMinute }) => ({ id, severity, sinceMinute }))),
         beds: bedIds.map(id => ({ id, occupant: occupants.get(id) ?? null })),
       },
-      doctorsAvailable: doctorCapacity - consultations.length,
+      doctorsAvailable: regular + Number(reinforcement),
       metrics: { ...metrics },
     };
   }

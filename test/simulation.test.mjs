@@ -3,6 +3,19 @@ import test from 'node:test';
 import { createSimulation } from '../src/simulation.ts';
 import { generatePatientArrivals } from '../src/patient-arrivals.ts';
 
+test('le médecin de renfort commence à son arrivée et termine sa consultation après son créneau', () => {
+  const patient = (id, minute, consultationMinutes) => ({ id, minute, consultationMinutes, severity: 'standard', outcome: 'discharge' });
+  const simulation = createSimulation({
+    beds: 3, doctors: 1, transferSlots: [], doctorReinforcement: { startMinute: 2, endMinute: 4 },
+    arrivals: [patient('A', 0, 5), patient('B', 1, 5), patient('C', 3, 5), patient('D', 6, 1)],
+  });
+  const events = simulation.advanceTo(11).events;
+  assert.deepEqual(events.filter(event => event.type === 'consultation-start').map(event => [event.patientId, event.minute]), [
+    ['A', 0], ['B', 2], ['C', 5], ['D', 10],
+  ]);
+  assert.equal(events.find(event => event.type === 'discharge' && event.patientId === 'B').minute, 7);
+});
+
 test('le cas de recette suit les priorités, le boarding et l’ordre des transferts', () => {
   const simulation = createSimulation({
     beds: 2,

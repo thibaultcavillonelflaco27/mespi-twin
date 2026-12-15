@@ -85,7 +85,7 @@ function ServiceSetup({ state, disabled, send, onReview }: {
         <div>
           <p className="welcome-role"><UsersRound size={17} aria-hidden="true" /> Ton rôle · Chef de service</p>
           <h1 id="welcome-title">Pilote ton service d’urgences</h1>
-          <p>Observe l’occupation des lits, écoute le point de l’équipe et teste un transfert supplémentaire quand la situation se tend.</p>
+          <p>Observe l’occupation des lits, écoute le point de l’équipe et compare les décisions possibles quand la situation se tend.</p>
         </div>
         <img src="/avatars/mespi-accueil.png" alt="" width="290" height="290" />
       </section>
@@ -221,7 +221,7 @@ function SituationBrief({ state, onAsk, onTest }: { state: DashboardState; onAsk
       </div>
       <div className="situation-brief-actions">
         <button type="button" className="button secondary" onClick={onAsk}><UsersRound size={17} aria-hidden="true" />Point d’équipe</button>
-        {active && <button type="button" className="button primary" onClick={onTest}><GitCompareArrows size={17} aria-hidden="true" />Tester un transfert</button>}
+        {active && <button type="button" className="button primary" onClick={onTest}><GitCompareArrows size={17} aria-hidden="true" />Comparer les options</button>}
         {comparison && <a className="comparison-link" href="#comparaison">Voir le comparatif</a>}
       </div>
     </section>
@@ -241,7 +241,7 @@ function TeamPanel({ state, onOpenChat }: { state: DashboardState; onOpenChat: (
       <div className="comparison-heading">
         <div>
           <div className="panel-heading"><UsersRound size={20} aria-hidden="true" /><h2 id="team-title">Coordination des urgences</h2></div>
-          <p>Tu joues le chef de service. Demande un point à la mascotte et décide quand lancer le test de transfert.</p>
+          <p>Tu joues le chef de service. Demande un point à la mascotte et décide quand comparer les options.</p>
         </div>
         <button className="button secondary" type="button" onClick={onOpenChat}>Ouvrir le fil d’équipe</button>
       </div>
@@ -314,6 +314,10 @@ function Dashboard() {
 
   const showSetup = state?.status === 'ready' || (state?.status === 'stopped' && state.run !== reviewRun);
 
+  function prepareComparison() {
+    openChat(state?.avatar.proposalAvailable ? 'Lance le comparatif' : 'Propose un comparatif');
+  }
+
   return (
     <>
       <header className="topbar">
@@ -346,8 +350,7 @@ function Dashboard() {
               <span><Activity size={15} aria-hidden="true" /> Simulation sur données synthétiques</span>
             </div>
             <SimulationControls state={state} disabled={!connected || busy} send={sendSimulationCommand} onSetup={() => setReviewRun(undefined)} />
-            <SituationBrief state={state} onAsk={() => openChat('Fais le point avec l’équipe')}
-              onTest={() => openChat(state.avatar.proposalAvailable ? 'Lance la variante' : 'Propose une variante')} />
+            <SituationBrief state={state} onAsk={() => openChat('Fais le point avec l’équipe')} onTest={prepareComparison} />
             <div className="workspace">
               <ServiceMap key={state.run} state={state} />
               <aside className="operational-sidebar" aria-label="Suivi du service">
@@ -356,7 +359,7 @@ function Dashboard() {
               </aside>
             </div>
             <TeamPanel state={state} onOpenChat={() => openChat()} />
-            <ScenarioComparison state={state} onOpenChat={() => openChat(state.avatar.proposalAvailable ? 'Lance la variante' : 'Propose une variante')} />
+            <ScenarioComparison state={state} onOpenChat={prepareComparison} />
             <AlertsPanel alerts={state.alerts} baselineHour={state.baselineHour} />
             <AvatarChat avatar={state.avatar} voiceExpression={voice.expression} baselineHour={state.baselineHour} run={state.run} connected={connected}
               open={chatOpen} prompt={chatPrompt} onOpenChange={setChatOpen} />

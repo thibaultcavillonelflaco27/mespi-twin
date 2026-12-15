@@ -226,7 +226,7 @@ export function AvatarChat({ avatar, voiceExpression, baselineHour, run, connect
           <button className="button secondary" type="button" disabled={disabled}
             onClick={() => void send('Fais le point avec l’équipe')}>Demander un point d’équipe</button>
           {avatar.proposalAvailable && <button className="button primary" type="button" disabled={disabled}
-            onClick={() => void send('Lance la variante')}>Lancer le test</button>}
+            onClick={() => void send('Lance le comparatif')}>Lancer le test</button>}
         </div>
         <form className="avatar-form" onSubmit={submit}>
           <label className="sr-only" htmlFor="avatar-message">Écrire à la mascotte</label>

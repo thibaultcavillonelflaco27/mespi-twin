@@ -100,7 +100,7 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
   function propose(state: SessionState) {
     if (state.status !== 'running' && state.status !== 'paused') return 'Démarre la simulation pour que je puisse te proposer une variante.';
     proposalRun = state.run;
-    return 'On peut tester un créneau de transfert supplémentaire. Écris « Lance la variante » pour comparer l’effet sur l’heure qui vient.';
+    return 'On peut comparer un transfert supplémentaire et un médecin de renfort pendant 30 minutes. Choisis « Lancer le test » ou écris « Lance le comparatif ».';
   }
 
   function confirm(state: SessionState, launch: (referenceRun: number) => SessionState | undefined) {
@@ -112,7 +112,7 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
     proposalRun = undefined;
     const start = formatTime(result.startMinute * 60, state.baselineHour);
     const end = formatTime(result.endMinute * 60, state.baselineHour);
-    return { text: `Le comparatif est prêt. Il montre ce qui se passerait de ${start} à ${end}, avec et sans créneau supplémentaire.`, comparisonReady: true as const };
+    return { text: `Le comparatif est prêt pour la période de ${start} à ${end}. Tu peux comparer le fonctionnement habituel, le transfert supplémentaire et le renfort médical.`, comparisonReady: true as const };
   }
 
   return {
@@ -143,7 +143,7 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
         let reply: string;
         let textOnly = false;
         let comparisonReady: true | undefined;
-        if (/^(lance|lancer) la variante( s il te plait)?$/.test(normalized)) {
+        if (/^(lance|lancer) (?:la variante|le comparatif)( s il te plait)?$/.test(normalized)) {
           const confirmation = confirm(state, launch);
           reply = confirmation.text;
           comparisonReady = confirmation.comparisonReady;
