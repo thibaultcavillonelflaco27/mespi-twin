@@ -1,0 +1,91 @@
+import { test as base, expect } from '@playwright/test';
+import react from '@vitejs/plugin-react';
+import { createServer } from 'vite';
+import { createSimulationServer } from '../src/server.ts';
+
+const test = base.extend({
+  simulation: async ({ page }, use) => {
+    let elapsedMs = 0;
+    const server = await createServer({
+      configFile: false,
+      logLevel: 'error',
+      server: { host: '127.0.0.1', port: 0, hmr: false, watch: null },
+      plugins: [react(), {
+        name: 'mespi-e2e',
+        configureServer(vite) {
+          vite.middlewares.use(createSimulationServer(undefined, () => elapsedMs));
+        },
+      }],
+    });
+    try {
+      await server.listen();
+      const { port } = server.httpServer.address();
+      await page.goto(`http://127.0.0.1:${port}/`);
+      await page.getByRole('button', { name: 'Couper le son' }).click();
+      await page.getByRole('combobox', { name: 'Vitesse' }).selectOption('60');
+      await use({ advanceTo(minute) { elapsedMs = minute * 1000; } });
+    } finally {
+      await page.close();
+      await server.close();
+    }
+  },
+});
+
+async function openComparison(page) {
+  const dialog = page.getByRole('dialog', { name: 'Conversation avec l’avatar' });
+  await dialog.getByRole('button', { name: 'Lancer le test', exact: true }).click();
+  await dialog.getByRole('link', { name: 'Voir le résultat' }).click();
+  const table = page.getByRole('table', { name: 'Effets projetés des décisions' });
+  await expect(table.getByRole('columnheader')).toHaveText([
+    'Indicateur', 'Fonctionnement habituel', /^Transfert en plus/, /^Renfort médical/,
+  ]);
+  return table;
+}
+
+test('des lits saturés favorisent le transfert supplémentaire', async ({ page, simulation }) => {
+  await page.getByRole('button', { name: 'Utiliser les valeurs de démo' }).click();
+  await page.getByRole('button', { name: 'Lancer la simulation', exact: true }).click();
+  await expect(page.getByText('75 % d’occupation possibles vers 08:23')).toBeVisible();
+  const alerts = page.getByRole('region', { name: 'Alertes d’occupation' });
+  await expect(alerts.getByText('Aucun seuil atteint pour cette simulation.')).toBeVisible();
+
+  simulation.advanceTo(40);
+  await expect(page.getByText('100 % d’occupation possibles vers 09:06')).toBeVisible();
+  simulation.advanceTo(66);
+  await expect(alerts.getByText('8 lits occupés sur 8', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Mettre en pause' }).click();
+  await expect(page.getByRole('button', { name: 'Reprendre' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Point d’équipe', exact: true }).click();
+  const chat = page.getByRole('dialog', { name: 'Conversation avec l’avatar' });
+  const log = chat.getByRole('log');
+  await expect(log.getByText('MESPI · Point d’équipe', { exact: true })).toBeVisible();
+  await expect(log.getByText(/prochain créneau prévu vers l’hospitalisation est à 09:10/)).toBeVisible();
+  await chat.getByRole('button', { name: 'Fermer le fil' }).click();
+
+  await page.getByRole('button', { name: 'Comparer les options' }).click();
+  const table = await openComparison(page);
+  await expect(table.getByRole('row', { name: /Attente cumulée de transfert/ }).getByRole('cell')).toHaveText([
+    '247 min', /188 min\s*-59 min/, /247 min\s*Aucun écart/,
+  ]);
+});
+
+test('des médecins tous mobilisés avec des lits libres favorisent le renfort médical', async ({ page, simulation }) => {
+  await page.getByRole('spinbutton', { name: 'Médecins en poste' }).fill('2');
+  await page.getByRole('button', { name: 'Lancer la simulation', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Mettre en pause' })).toBeVisible();
+
+  simulation.advanceTo(12);
+  const situation = page.getByRole('region', { name: 'État du service' });
+  await expect(situation.getByText('0/2', { exact: true })).toBeVisible();
+  await expect(situation.getByRole('meter')).toHaveAttribute('aria-valuenow', '25');
+  await page.getByRole('button', { name: 'Mettre en pause' }).click();
+  await expect(page.getByRole('button', { name: 'Reprendre' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Comparer les options' }).click();
+  await page.getByRole('button', { name: 'Envoyer le message' }).click();
+  const table = await openComparison(page);
+  await expect(table.getByRole('row', { name: /Attente cumulée avant consultation/ }).getByRole('cell')).toHaveText([
+    '351 min', /351 min\s*Aucun écart/, /250 min\s*-101 min/,
+  ]);
+});

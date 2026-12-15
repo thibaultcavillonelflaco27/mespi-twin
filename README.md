@@ -54,6 +54,8 @@ npm run typecheck
 npm run build
 ```
 
+Pour lancer les deux parcours automatisés dans Chromium, installe le navigateur une première fois avec `npx playwright install chromium --only-shell`, puis exécute `npm run test:e2e`. Les tests lancent leur propre serveur local et vérifient les résultats du comparatif pour une saturation des lits et une file liée à la disponibilité des médecins.
+
 ## Démonstration de soutenance
 
 1. Démarrer la simulation en tant que chef de service. Le tableau de bord signale les seuils de 75 % et de 100 %.

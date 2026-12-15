@@ -41,9 +41,9 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
   }
 }
 
-export function createSimulationServer(classify?: IntentProvider) {
-  const session = createSession();
-  const avatar = createAvatar(classify);
+export function createSimulationServer(classify?: IntentProvider, now = () => performance.now()) {
+  const session = createSession(now);
+  const avatar = createAvatar(classify, now);
   const macVoice = createMacVoice();
   const clients = new Set<ServerResponse>();
   let timer: ReturnType<typeof setInterval> | undefined;
