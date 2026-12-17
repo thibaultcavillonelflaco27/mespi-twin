@@ -202,21 +202,24 @@ function SituationBrief({ state, onAsk, onTest }: { state: DashboardState; onAsk
   const active = status === 'running' || status === 'paused';
   const full = snapshot.beds.available === 0;
   const atWarning = capacity.beds - snapshot.beds.available >= Math.ceil(capacity.beds * 0.75);
-  const risk = forecast.crossings.find(crossing => crossing.threshold === 100) ?? forecast.crossings[0];
-  const emphasis = full ? ' critical' : risk || atWarning ? ' caution' : '';
-  const heading = full ? 'Tous les lits sont occupés' : risk?.threshold === 100 ? 'Risque de saturation'
-    : risk || atWarning ? 'Occupation des lits sous surveillance' : 'Suivi du service';
+  const saturationRisk = (forecast?.reaching[100] ?? 0) > 0;
+  const warningRisk = (forecast?.reaching[75] ?? 0) > 0;
+  const emphasis = full ? ' critical' : warningRisk || atWarning ? ' caution' : '';
+  const heading = full ? 'Tous les lits sont occupés' : saturationRisk ? 'Risque de saturation'
+    : warningRisk || atWarning ? 'Occupation des lits sous surveillance' : 'Suivi du service';
 
   return (
     <section className={`situation-brief${emphasis}`} aria-labelledby="brief-title">
       <div className="situation-brief-icon">{emphasis ? <Bell size={22} /> : <Activity size={22} />}</div>
       <div className="situation-brief-copy">
         <h2 id="brief-title">{heading}</h2>
-        {risk ? <ul aria-label={`Projection à ${forecast.horizonMinutes} minutes`}>
-          {forecast.crossings.map(crossing => (
-            <li key={crossing.threshold}>{crossing.threshold} % d’occupation possibles vers <strong>{formatTime(crossing.minute * 60, state.baselineHour)}</strong></li>
-          ))}
-        </ul> : <p>{full ? `${snapshot.beds.boarding} patients occupent encore un lit en attendant leur transfert.`
+        {forecast ? <>
+          <p>Projection à {forecast.horizonMinutes} min sur {forecast.count} futurs simulés · Calculée à <time>{formatTime(forecast.minute * 60, state.baselineHour)}</time></p>
+          <ul aria-label="Franchissements dans les futurs simulés">
+            <li><strong>{forecast.reaching[100]} sur {forecast.count}</strong> atteignent 100 %</li>
+            <li><strong>{forecast.reaching[75]} sur {forecast.count}</strong> atteignent au moins 75 %</li>
+          </ul>
+        </> : <p>{full ? `${snapshot.beds.boarding} patients occupent encore un lit en attendant leur transfert.`
           : atWarning ? 'Le seuil de vigilance de 75 % est atteint.' : 'Demande un point d’équipe pour comprendre les files et les transferts.'}</p>}
       </div>
       <div className="situation-brief-actions">

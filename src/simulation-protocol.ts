@@ -20,7 +20,12 @@ export type SessionCommand =
   | { type: 'pause' | 'resume' | 'stop' | 'launch-variant' }
   | { type: 'speed'; speed: Speed };
 export type OccupancyAlert = Extract<SimulationEvent, { type: 'occupancy-alert' }>;
-export type OccupancyForecast = Pick<OccupancyAlert, 'minute' | 'threshold' | 'occupied'>;
+export interface OccupancyForecast {
+  minute: number;
+  horizonMinutes: number;
+  count: number;
+  reaching: Record<75 | 100, number>;
+}
 export type PatientEvent = Exclude<SimulationEvent, OccupancyAlert>;
 export type ScenarioResult = SimulationSnapshot['metrics'] & { saturatedMinutes: number };
 
@@ -45,7 +50,7 @@ export interface SessionState {
   transferInterval: number;
   snapshot: SimulationSnapshot;
   alerts: OccupancyAlert[];
-  forecast: { horizonMinutes: number; crossings: OccupancyForecast[] };
+  forecast: OccupancyForecast | null;
   activity: PatientEvent[];
   nextTransferMinute: number;
   comparison: ComparisonState | null;
@@ -71,7 +76,7 @@ export interface ChatMessage {
   run: number;
   minute: number;
   alert?: 75 | 100;
-  forecast?: OccupancyForecast;
+  forecast?: { threshold: 75 | 100; untilMinute: number };
   briefing?: TeamObservation[];
   comparisonReady?: true;
   textOnly?: true;

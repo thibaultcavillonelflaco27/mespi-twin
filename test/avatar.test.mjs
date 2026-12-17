@@ -62,14 +62,17 @@ test('la mascotte prévient avant les deux seuils et espace les projections rép
   session.dispatch({ type: 'speed', speed: 240 });
   session.dispatch({ type: 'start' });
 
-  assert.match(forecasts()[0].text, /75 %.*pourrait être atteint vers 08:23/);
+  assert.match(forecasts()[0].text, /17 futurs sur 50 atteignent au moins 75 % d’occupation d’ici 08:30/);
   assert.equal(forecasts()[0].minute, 0);
   time = 9_000;
-  assert.match(forecasts().at(-1).text, /tous les lits pourraient être occupés vers 09:06/);
+  assert.match(forecasts().at(-1).text, /7 futurs sur 50 atteignent la saturation des lits d’ici 09:06/);
   assert.equal(forecasts().at(-1).minute, 36);
   assert.deepEqual(forecasts().map(message => message.forecast.threshold), [75, 100]);
+  time = 10_250;
+  assert.equal(forecasts().filter(message => message.forecast.threshold === 100).length, 1);
   time = 16_500;
   assert.ok(read().messages.some(message => message.alert === 100));
+  assert.equal(forecasts().filter(message => message.forecast.threshold === 100).length, 1);
 });
 
 test('la mascotte relaie le point des trois rôles et le chef de service valide le test', async () => {

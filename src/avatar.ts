@@ -8,6 +8,8 @@ export type IntentProvider = (question: string) => Promise<Intent | undefined>;
 const alertSpacingMs = 15_000;
 const forecastSpacingMs = 30_000;
 const forecastGapMs = 4_000;
+const forecastAlertMinimum = { 75: 15, 100: 5 };
+const forecastRepeatIncrease = 10;
 
 export function createAvatar(classify?: IntentProvider, now = () => performance.now()) {
   const conversationId = crypto.randomUUID();
@@ -15,7 +17,7 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
   let latestObservation: {
     run: number; lastAlert: number; blocked: boolean; saturationBriefed: boolean;
     announced: Partial<Record<75 | 100 | 'blocked', number>>;
-    forecastAnnounced: Partial<Record<75 | 100, { minute: number; wallTime: number }>>;
+    forecastAnnounced: Partial<Record<75 | 100, { count: number; wallTime: number }>>;
     recent?: { threshold: 75 | 100; until: number };
   } | undefined;
   let nextId = 0;
@@ -67,22 +69,31 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
     }
     observation.blocked = blocked;
 
-    if (state.status !== 'running') return;
+    if (state.status !== 'running' || !state.forecast) return;
+    const forecast = state.forecast;
     const announced = observation.forecastAnnounced;
+    const occupancy = 100 * (state.capacity.beds - beds.available) / state.capacity.beds;
+    for (const threshold of [75, 100] as const) {
+      const previous = announced[threshold];
+      if (previous && (occupancy >= threshold || forecast.reaching[threshold] < forecastAlertMinimum[threshold])) previous.count = 0;
+    }
     if (wallTime - Math.max(announced[75]?.wallTime ?? -Infinity, announced[100]?.wallTime ?? -Infinity) < forecastGapMs) return;
-    const candidates = state.forecast.crossings.filter(crossing => {
-      const previous = announced[crossing.threshold];
-      return !previous || (crossing.minute > previous.minute && wallTime - previous.wallTime >= forecastSpacingMs);
+    const threshold = ([100, 75] as const).find(level => {
+      const previous = announced[level];
+      const count = forecast.reaching[level];
+      return occupancy < level && count >= forecastAlertMinimum[level]
+        && (!previous || (wallTime - previous.wallTime >= forecastSpacingMs
+          && (previous.count === 0 || count - previous.count >= forecastRepeatIncrease)));
     });
-    const forecast = candidates.find(crossing => crossing.threshold === 100) ?? candidates[0];
-    if (!forecast) return;
-    const time = formatTime(forecast.minute * 60, state.baselineHour);
-    const risk = forecast.threshold === 100
-      ? 'tous les lits pourraient être occupés'
-      : 'le seuil de 75 % d’occupation pourrait être atteint';
+    if (threshold === undefined) return;
+    const count = forecast.reaching[threshold];
+    const untilMinute = forecast.minute + forecast.horizonMinutes;
+    const until = formatTime(untilMinute * 60, state.baselineHour);
+    const risk = threshold === 100 ? 'atteignent la saturation des lits' : 'atteignent au moins 75 % d’occupation';
     const offer = proposalRun !== state.run && !state.comparison ? ` ${propose(state)}` : '';
-    append('avatar', `Attention, si la simulation continue ainsi, ${risk} vers ${time}.${offer}`, state, state.snapshot.minute, { forecast });
-    announced[forecast.threshold] = { minute: forecast.minute, wallTime };
+    append('avatar', `Attention, ${count} futurs sur ${forecast.count} ${risk} d’ici ${until}.${offer}`,
+      state, state.snapshot.minute, { forecast: { threshold, untilMinute } });
+    announced[threshold] = { count, wallTime };
   }
 
   function expression(state: SessionState): AvatarExpression {

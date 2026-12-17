@@ -11,6 +11,7 @@ const comparisonHorizon = 60;
 const reinforcementDuration = 30;
 const futureCount = 50;
 const forecastHorizon = 30;
+const forecastRefreshMinutes = 5;
 const alertHistoryLimit = 50;
 const activityHistoryLimit = 36;
 
@@ -24,7 +25,7 @@ interface Run {
   alerts: OccupancyAlert[];
   activity: PatientEvent[];
   comparison: ComparisonState | null;
-  projection?: { engine: Simulation; through: number; crossings: OccupancyForecast[] };
+  forecast?: OccupancyForecast;
 }
 
 function demoArrivalInterval(minute: number): ArrivalInterval {
@@ -60,30 +61,20 @@ function createRun(id: number, parameters: ServiceParameters): Run {
 }
 
 function forecastOccupancy(run: Run): SessionState['forecast'] {
-  const forecast: SessionState['forecast'] = { horizonMinutes: forecastHorizon, crossings: [] };
-  if (run.status === 'ready' || run.status === 'stopped') return forecast;
+  if (run.status === 'ready' || run.status === 'stopped') return null;
 
   const minute = run.snapshot.minute;
-  const target = minute + forecastHorizon;
-  const projection = run.projection ??= { engine: createEngine(run.parameters), through: -1, crossings: [] };
-  if (target > projection.through) {
-    projection.crossings = projection.crossings.filter(crossing => crossing.minute > minute);
-    for (const event of projection.engine.advanceTo(target).events) {
-      if (event.type === 'occupancy-alert' && event.minute > minute) {
-        const { minute, threshold, occupied } = event;
-        projection.crossings.push({ minute, threshold, occupied });
-      }
-    }
-    projection.through = target;
-  }
+  if (run.forecast && (run.forecast.minute === minute
+    || (run.status === 'running' && minute - run.forecast.minute < forecastRefreshMinutes))) return run.forecast;
 
-  const bedCount = run.parameters.beds;
-  const occupied = bedCount - run.snapshot.beds.available;
-  for (const crossing of projection.crossings) {
-    if (occupied >= Math.ceil(bedCount * crossing.threshold / 100)) continue;
-    if (!forecast.crossings.some(item => item.threshold === crossing.threshold)) forecast.crossings.push(crossing);
+  const endMinute = minute + forecastHorizon;
+  const reaching = { 75: 0, 100: 0 };
+  for (const arrivals of sampleFutureArrivals(minute, endMinute)) {
+    const threshold = highestProjectedThreshold(createEngine(run.parameters, { arrivals }), run.parameters.beds, minute, endMinute);
+    if (threshold >= 75) reaching[75] += 1;
+    if (threshold === 100) reaching[100] += 1;
   }
-  return forecast;
+  return run.forecast = { minute, horizonMinutes: forecastHorizon, count: futureCount, reaching };
 }
 
 function projectWindow(parameters: ServiceParameters, startMinute: number, endMinute: number,
@@ -126,8 +117,7 @@ function compareDecisions(run: Run): ComparisonState {
     reference: reference.metrics, variant: variant.metrics, reinforcement: reinforcement.metrics, simulatedFutures };
 }
 
-function compareFutureSaturation(parameters: ServiceParameters, startMinute: number, endMinute: number,
-  extraTransferMinute: number, doctorReinforcement: DoctorReinforcement): ComparisonState['simulatedFutures'] {
+function* sampleFutureArrivals(startMinute: number, endMinute: number) {
   // Replay the observed arrivals to recover consultations and transfers already in progress.
   const history: PatientArrival[] = [];
   for (const arrival of generatePatientArrivals(demoSeed, demoArrivalInterval)) {
@@ -135,11 +125,6 @@ function compareFutureSaturation(parameters: ServiceParameters, startMinute: num
     history.push(arrival);
   }
   const after = { minute: startMinute, lastArrivalMinute: history.at(-1)!.minute, lastRank: history.length };
-  const withoutSaturation = { reference: 0, variant: 0, reinforcement: 0 };
-  const options = [
-    { key: 'reference' }, { key: 'variant', extraTransferMinute }, { key: 'reinforcement', doctorReinforcement },
-  ] as const;
-
   for (let index = 1; index <= futureCount; index += 1) {
     const arrivals = [...history];
     const seed = Math.imul(index, 0x9e3779b9) >>> 0;
@@ -147,13 +132,30 @@ function compareFutureSaturation(parameters: ServiceParameters, startMinute: num
       if (arrival.minute > endMinute) break;
       arrivals.push(arrival);
     }
+    yield arrivals;
+  }
+}
 
+function highestProjectedThreshold(engine: Simulation, beds: number, startMinute: number, endMinute: number) {
+  const { snapshot } = engine.advanceTo(startMinute + 1);
+  if (snapshot.beds.available === 0) return 100;
+  const { events } = engine.advanceTo(endMinute);
+  const alerts = events.filter(event => event.type === 'occupancy-alert');
+  if (alerts.some(alert => alert.threshold === 100)) return 100;
+  return beds - snapshot.beds.available >= Math.ceil(beds * 0.75) || alerts.length > 0 ? 75 : 0;
+}
+
+function compareFutureSaturation(parameters: ServiceParameters, startMinute: number, endMinute: number,
+  extraTransferMinute: number, doctorReinforcement: DoctorReinforcement): ComparisonState['simulatedFutures'] {
+  const withoutSaturation = { reference: 0, variant: 0, reinforcement: 0 };
+  const options = [
+    { key: 'reference' }, { key: 'variant', extraTransferMinute }, { key: 'reinforcement', doctorReinforcement },
+  ] as const;
+
+  for (const arrivals of sampleFutureArrivals(startMinute, endMinute)) {
     for (const { key, ...intervention } of options) {
       const engine = createEngine(parameters, { ...intervention, arrivals });
-      const { snapshot } = engine.advanceTo(startMinute + 1);
-      if (snapshot.beds.available === 0) continue;
-      const { events } = engine.advanceTo(endMinute);
-      if (!events.some(event => event.type === 'occupancy-alert' && event.threshold === 100)) withoutSaturation[key] += 1;
+      if (highestProjectedThreshold(engine, parameters.beds, startMinute, endMinute) < 100) withoutSaturation[key] += 1;
     }
   }
   return { count: futureCount, withoutSaturation };

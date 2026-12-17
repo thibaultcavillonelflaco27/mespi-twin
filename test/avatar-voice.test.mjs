@@ -17,8 +17,8 @@ function createTestVoice(now = () => 0) {
       return () => { utterance.stopped = true; utterance.finish({ message: 'interrompu' }); };
     },
   }, next => { state = next; }, now);
-  const sync = (messages, conversationId = 'demo', status = 'running', minute = 0) => player.sync(
-    { conversationId, messages, expression: 'observation', pending: false }, status, { minute, run: 1 },
+  const sync = (messages, conversationId = 'demo', status = 'running', minute = 0, occupancy = 0) => player.sync(
+    { conversationId, messages, expression: 'observation', pending: false }, status, { minute, run: 1, occupancy },
   );
   return { player, utterances, sync, state: () => state };
 }
@@ -70,15 +70,15 @@ test('la voix saute les messages réservés au chat écrit', () => {
   assert.deepEqual(utterances.map(utterance => utterance.text), [reply.text]);
 });
 
-test('la voix interrompt une projection dépassée et lit le franchissement constaté', () => {
+test('la voix interrompt la prévision quand le seuil annoncé est atteint', () => {
   const { player, utterances, sync } = createTestVoice();
-  const projection = { ...warning, id: 2, alert: undefined, text: 'Le seuil pourrait être atteint à 08:23.',
-    forecast: { minute: 23, threshold: 75, occupied: 6 } };
+  const projection = { ...warning, id: 2, alert: undefined, text: '17 futurs sur 50 atteignent 75 % d’ici 08:30.',
+    forecast: { untilMinute: 30, threshold: 75 } };
   sync([]);
   player.activate();
   sync([projection], 'demo', 'running', 20);
   utterances[0].start();
-  sync([projection, warning], 'demo', 'running', 23);
+  sync([projection, warning], 'demo', 'running', 23, 75);
   assert.equal(utterances[0].stopped, true);
   assert.deepEqual(utterances.map(utterance => utterance.text), [projection.text, warning.text]);
 });

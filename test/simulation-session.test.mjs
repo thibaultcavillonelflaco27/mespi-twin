@@ -23,7 +23,8 @@ test('les paramètres du service pilotent le plan, les projections et le compara
   assert.equal(comparison.variant.saturatedMinutes, 1);
 
   realMs = 40_000;
-  assert.deepEqual(session.read().forecast.crossings, [{ minute: 69, threshold: 100, occupied: 3 }]);
+  assert.equal(session.dispatch({ type: 'pause' }).forecast.reaching[100], 50);
+  session.dispatch({ type: 'resume' });
   realMs = 69_000;
   assert.equal(session.read().alerts[0].capacity, 3);
   session.dispatch({ type: 'stop' });
@@ -79,24 +80,29 @@ test('la démo produit les deux seuils avec leurs heures et conserve le journal 
   });
 });
 
-test('la projection annonce les franchissements à venir sans avancer le service', () => {
+test('la projection compte les futurs qui atteignent les seuils sans avancer le service', () => {
   let realMs = 0;
   const session = createSession(() => realMs);
-  assert.deepEqual(session.read().forecast.crossings, []);
+  assert.equal(session.read().forecast, null);
   const start = session.dispatch({ type: 'start' });
   assert.equal(start.snapshot.minute, 0);
   assert.equal(start.snapshot.beds.available, 7);
-  assert.deepEqual(start.forecast, { horizonMinutes: 30, crossings: [{ minute: 23, threshold: 75, occupied: 6 }] });
+  assert.deepEqual(start.forecast, { minute: 0, horizonMinutes: 30, count: 50, reaching: { 75: 17, 100: 0 } });
   assert.deepEqual(start.alerts, []);
+
+  realMs = 4_000;
+  assert.equal(session.read().forecast, start.forecast);
+  realMs = 5_000;
+  assert.equal(session.read().forecast.minute, 5);
 
   realMs = 36_000;
   const state = session.read();
   assert.equal(state.snapshot.minute, 36);
-  assert.deepEqual(state.forecast.crossings.map(({ threshold, minute }) => [threshold, minute]), [[75, 43], [100, 66]]);
+  assert.deepEqual(state.forecast, { minute: 36, horizonMinutes: 30, count: 50, reaching: { 75: 39, 100: 7 } });
   assert.ok(state.alerts.every(alert => alert.minute <= 36));
   realMs = 66_000;
   const saturated = session.read();
-  assert.deepEqual(saturated.forecast.crossings, []);
+  assert.equal(saturated.forecast.reaching[100], 50);
   assert.equal(saturated.alerts[0].threshold, 100);
 });
 

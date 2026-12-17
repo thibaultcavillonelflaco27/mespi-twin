@@ -10,6 +10,7 @@ export function useAvatarVoice(dashboard: DashboardState | undefined) {
   const avatar = dashboard?.avatar;
   const status = dashboard?.status;
   const minute = dashboard?.snapshot.minute;
+  const occupancy = dashboard ? 100 * (dashboard.capacity.beds - dashboard.snapshot.beds.available) / dashboard.capacity.beds : 0;
   const run = dashboard?.run;
   const [speech] = useState(browserSpeech);
   const [native] = useState(() => typeof Audio === 'function' ? macosAudio() : undefined);
@@ -44,8 +45,8 @@ export function useAvatarVoice(dashboard: DashboardState | undefined) {
   }, [choice]);
 
   useEffect(() => {
-    if (avatar && status && run !== undefined && minute !== undefined) player?.sync(avatar, status, { minute, run });
-  }, [avatar, status, minute, run, player]);
+    if (avatar && status && run !== undefined && minute !== undefined) player?.sync(avatar, status, { minute, run, occupancy });
+  }, [avatar, status, minute, run, occupancy, player]);
 
   useEffect(() => {
     if (!player) return;

@@ -20,6 +20,8 @@ npm run dev
 
 La démo simule un pic d’arrivées entre 08:00 et 09:30, puis espace les arrivées en journée et le soir. Ces rythmes sont des hypothèses synthétiques de démonstration. La file continue d’évoluer selon les arrivées, la prise en charge et les transferts.
 
+Sous l’horloge, la projection indique combien de **50 futurs synthétiques** atteignent au moins 75 % ou 100 % d’occupation dans les **30 minutes** qui suivent l’heure de calcul affichée. Elle est recalculée toutes les cinq minutes simulées et à la mise en pause. La mascotte peut alerter à partir de **5 futurs sur 50** pour la saturation et de **15 sur 50** pour le seuil de 75 %. Les rappels pour un même seuil sont espacés d’au moins 30 secondes réelles.
+
 Le plan est schématique. Chaque box affiche un lit attribué par le moteur. Un patient admis garde ce lit jusqu’au transfert. La chronologie permet de retrouver les mouvements visibles sur le plan.
 
 ## Tester la comparaison

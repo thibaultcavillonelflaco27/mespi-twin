@@ -2,8 +2,9 @@ import type { AvatarState, SessionStatus } from '../simulation-protocol.ts';
 
 type VoiceExpression = 'parole' | 'vigilance' | 'saturation';
 export interface VoiceMessage { text: string; id: number; conversationId: string }
-type ForecastTime = { minute: number; run: number };
-type Clip = VoiceMessage & { expression: VoiceExpression; alert?: 75 | 100; expiresAt?: number; forecast?: ForecastTime };
+type SimulationClock = { minute: number; run: number; occupancy: number };
+type SpokenForecast = { untilMinute: number; run: number; threshold: 75 | 100 };
+type Clip = VoiceMessage & { expression: VoiceExpression; alert?: 75 | 100; expiresAt?: number; forecast?: SpokenForecast };
 
 export interface VoiceFailure { message: string; waitForGesture?: boolean }
 
@@ -22,7 +23,7 @@ export function createAvatarVoice(output: VoiceOutput, onChange: (state: VoiceSt
   let activated = false;
   let conversationId: string | undefined;
   let sessionStatus: SessionStatus | undefined;
-  let current: ForecastTime = { minute: 0, run: 0 };
+  let current: SimulationClock = { minute: 0, run: 0, occupancy: 0 };
   let lastMessageId = 0;
   let active: { clip: Clip; stop: () => void } | undefined;
   let queue: Clip[] = [];
@@ -44,8 +45,8 @@ export function createAvatarVoice(output: VoiceOutput, onChange: (state: VoiceSt
     if (state.expression) update({ ...state, expression: null });
   }
 
-  function isPastForecast(forecast: ForecastTime | undefined) {
-    return !!forecast && (forecast.run !== current.run || forecast.minute <= current.minute);
+  function isPastForecast(forecast: SpokenForecast | undefined) {
+    return !!forecast && (forecast.run !== current.run || forecast.untilMinute <= current.minute || current.occupancy >= forecast.threshold);
   }
 
   function playNext() {
@@ -84,7 +85,7 @@ export function createAvatarVoice(output: VoiceOutput, onChange: (state: VoiceSt
   }
 
   return {
-    sync(avatar: AvatarState, status: SessionStatus, clock: ForecastTime) {
+    sync(avatar: AvatarState, status: SessionStatus, clock: SimulationClock) {
       const simulationHalted = status !== sessionStatus && (status === 'paused' || status === 'stopped');
       sessionStatus = status;
       current = clock;
@@ -113,7 +114,7 @@ export function createAvatarVoice(output: VoiceOutput, onChange: (state: VoiceSt
           queue = queue.filter(clip => !clip.alert);
           queue.push({ ...spoken, alert: threshold, expression: threshold === 100 ? 'saturation' : 'vigilance', expiresAt: wallTime + 10_000 });
         } else if (message.forecast) {
-          const forecast = { minute: message.forecast.minute, run: message.run };
+          const forecast = { ...message.forecast, run: message.run };
           if (status !== 'running' || isPastForecast(forecast)) continue;
           queue.push({ ...spoken, expression: 'vigilance', forecast, expiresAt: now() + 10_000 });
         } else {

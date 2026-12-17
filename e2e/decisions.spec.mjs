@@ -45,12 +45,12 @@ async function openComparison(page) {
 test('des lits saturés favorisent le transfert supplémentaire', async ({ page, simulation }) => {
   await page.getByRole('button', { name: 'Utiliser les valeurs de démo' }).click();
   await page.getByRole('button', { name: 'Lancer la simulation', exact: true }).click();
-  await expect(page.getByText('75 % d’occupation possibles vers 08:23')).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: '17 sur 50 atteignent au moins 75 %' })).toBeVisible();
   const alerts = page.getByRole('region', { name: 'Alertes d’occupation' });
   await expect(alerts.getByText('Aucun seuil atteint pour cette simulation.')).toBeVisible();
 
   simulation.advanceTo(40);
-  await expect(page.getByText('100 % d’occupation possibles vers 09:06')).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: '19 sur 50 atteignent 100 %' })).toBeVisible();
   simulation.advanceTo(66);
   await expect(alerts.getByText('8 lits occupés sur 8', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Mettre en pause' }).click();
@@ -59,6 +59,7 @@ test('des lits saturés favorisent le transfert supplémentaire', async ({ page,
   await page.getByRole('button', { name: 'Point d’équipe', exact: true }).click();
   const chat = page.getByRole('dialog', { name: 'Conversation avec l’avatar' });
   const log = chat.getByRole('log');
+  await expect(log.getByText(/19 futurs sur 50 atteignent la saturation des lits d’ici 09:10/)).toBeVisible();
   await expect(log.getByText('MESPI · Point d’équipe', { exact: true })).toBeVisible();
   await expect(log.getByText(/prochain créneau prévu vers l’hospitalisation est à 09:10/)).toBeVisible();
   await chat.getByRole('button', { name: 'Fermer le fil' }).click();
