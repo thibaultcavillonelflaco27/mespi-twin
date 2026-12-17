@@ -17,7 +17,9 @@ test('les paramètres du service pilotent le plan, les projections et le compara
   assert.equal(session.dispatch({ type: 'start', parameters: { ...parameters, doctors: 8 } }), undefined);
 
   realMs = 36_000;
-  const comparison = session.dispatch({ type: 'launch-variant' }).comparison;
+  const paused = session.dispatch({ type: 'pause' });
+  const comparison = session.dispatch({ type: 'compare', run: paused.run, minute: 36, decision: 'variant', delay: 34 }).comparison;
+  session.dispatch({ type: 'resume' });
   assert.equal(comparison.extraTransferMinute, 70);
   assert.equal(comparison.reference.saturatedMinutes, 11);
   assert.equal(comparison.variant.saturatedMinutes, 1);
@@ -129,13 +131,27 @@ test('le test immédiat projette la même heure sans modifier le service', () =>
   const before = session.read();
   const { comparison, ...live } = session.dispatch({ type: 'launch-variant' });
   assert.deepEqual({ ...live, comparison: null }, before);
-  assert.deepEqual(comparison, {
-    startMinute: 36, endMinute: 96, extraTransferMinute: 55,
+  const { context, ...projection } = comparison;
+  assert.match(context, /Personne n’attend de transfert/);
+  assert.deepEqual(projection, {
+    startMinute: 36, endMinute: 96, extraTransferMinute: 37, decision: undefined, focus: 'waitingMinutes',
     doctorReinforcement: { startMinute: 37, endMinute: 67 },
     reference: { waitingMinutes: 1, boardingMinutes: 143, transfers: 1, saturatedMinutes: 2 },
-    variant: { waitingMinutes: 1, boardingMinutes: 102, transfers: 2, saturatedMinutes: 0 },
+    variant: { waitingMinutes: 1, boardingMinutes: 143, transfers: 1, saturatedMinutes: 2 },
     reinforcement: { waitingMinutes: 0, boardingMinutes: 143, transfers: 1, saturatedMinutes: 1 },
-    simulatedFutures: { count: 50, withoutSaturation: { reference: 28, variant: 42, reinforcement: 29 } },
+    simulatedFutures: {
+      count: 50, withoutSaturation: { reference: 28, variant: 28, reinforcement: 29 },
+      effects: {
+        variant: {
+          waitingMinutes: { improved: 0, worsened: 0, medianGain: 0 },
+          boardingMinutes: { improved: 0, worsened: 0, medianGain: 0 },
+        },
+        reinforcement: {
+          waitingMinutes: { improved: 8, worsened: 0, medianGain: 0 },
+          boardingMinutes: { improved: 0, worsened: 2, medianGain: 0 },
+        },
+      },
+    },
   });
   assert.deepEqual(session.dispatch({ type: 'launch-variant' }).comparison.simulatedFutures, comparison.simulatedFutures);
 
@@ -175,4 +191,25 @@ test('la comparaison fonctionne en pause et repart à zéro au redémarrage', ()
   const restarted = session.dispatch({ type: 'start' });
   assert.equal(restarted.elapsedSeconds, 0);
   assert.equal(restarted.comparison, null);
+});
+
+test('les choix portent sur la minute en pause et un créneau fixé avant le tirage', () => {
+  const session = createSession(() => 0);
+  const state = session.dispatch({ type: 'exercise', minute: 66 });
+  const command = { type: 'compare', decision: 'variant', run: state.run, minute: 66, delay: 1 };
+  for (const invalid of [{ minute: 65 }, { run: state.run - 1 }, { delay: 0 }, { delay: 60 }, { delay: 1.5 }]) {
+    assert.equal(session.dispatch({ ...command, ...invalid }), undefined);
+  }
+  assert.equal(session.read().comparison, null);
+  const first = session.dispatch(command).comparison;
+  assert.equal(first.focus, 'boardingMinutes');
+  assert.deepEqual(first.simulatedFutures.effects.variant.boardingMinutes, { improved: 50, worsened: 0, medianGain: 59 });
+  const delayed = session.dispatch({ ...command, delay: 30 }).comparison;
+  assert.equal(delayed.extraTransferMinute, 96);
+  assert.deepEqual(delayed.reference, first.reference);
+  assert.deepEqual(delayed.simulatedFutures.effects.reinforcement, first.simulatedFutures.effects.reinforcement);
+  assert.notDeepEqual(delayed.simulatedFutures.effects.variant, first.simulatedFutures.effects.variant);
+  assert.deepEqual(session.read().snapshot, state.snapshot);
+  session.dispatch({ type: 'resume' });
+  assert.equal(session.dispatch(command), undefined);
 });

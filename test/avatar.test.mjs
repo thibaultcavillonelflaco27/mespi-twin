@@ -121,7 +121,7 @@ test('une alerte propose un test que la confirmation exécute une seule fois', a
   assert.match(answer().text, /comparatif est prêt.*08:36 à 09:36/);
   assert.equal(answer().comparisonReady, true);
   await message('Quels sont les résultats ?');
-  assert.match(answer().text, /sur 50 futurs simulés.*28 cas en fonctionnement habituel.*42 avec un transfert supplémentaire.*29 avec un médecin de renfort/);
+  assert.match(answer().text, /sur 50 futurs simulés.*28 cas en fonctionnement habituel.*28 avec un transfert supplémentaire.*29 avec un médecin de renfort/);
   await message('Lance la variante');
   assert.match(answer().text, /dernier résultat/);
   assert.equal(launches, 1);
@@ -192,4 +192,15 @@ test('la mascotte espace ses annonces sans effacer les alertes journalisées par
   time = 16_000;
   assert.deepEqual(read(rapid), [23, 66]);
   assert.deepEqual(read([alert(130, 100), ...rapid]), [23, 66, 130]);
+});
+
+test('le bilan de 12 h 31 distingue les patients présents du cumul historique et explique la file', async () => {
+  const state = createSession().dispatch({ type: 'exercise', minute: 271 });
+  const mascot = createAvatar();
+  async function ask(text) {
+    await mascot.submit(text, state, () => undefined);
+    return mascot.read(state).messages.at(-1).text;
+  }
+  assert.match(await ask('Boarding ?'), /7.*379 min.*917 min/);
+  assert.match(await ask('Pourquoi P47 attend-il ?'), /P47.*tous les lits sont occupés/);
 });

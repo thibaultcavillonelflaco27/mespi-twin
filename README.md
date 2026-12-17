@@ -26,13 +26,16 @@ Le plan est schématique. Chaque box affiche un lit attribué par le moteur. Un 
 
 ## Tester la comparaison
 
-1. Lance la simulation. Sous l’horloge, clique sur **Comparer les options**. La mascotte peut aussi proposer le test lors d’une alerte prédictive.
-2. Clique sur **Lancer le test** à la suite d’une proposition ou écris **« Lance le comparatif »**. Le moteur simule trois trajectoires sur la prochaine heure, avec les mêmes patients et les mêmes arrivées. Il teste le fonctionnement habituel, un créneau de transfert supplémentaire et l’arrivée d’un médecin de renfort pour 30 minutes à partir de la minute suivante.
-3. Clique sur **Voir le résultat** dans la réponse de la mascotte. La première ligne indique combien de futurs restent sous 100 % d’occupation à chaque minute, de la minute suivant la confirmation jusqu’à la fin de l’heure projetée. Les lignes suivantes détaillent la trajectoire de démonstration et ses écarts.
+1. À l’accueil, choisis un des trois cas en pause. Pendant une simulation libre, **Comparer les options** fige le service à la minute en cours.
+2. Choisis le délai du créneau de transfert supplémentaire (1, 15, 30 ou 45 minutes), puis clique sur une action. Le choix sert à comparer les résultats. **Reprendre** continue la simulation d’origine.
+3. Observe les deux files. Pour chaque action, TWIN compte les scénarios où le temps cumulé baisse, reste identique ou augmente par rapport à l’organisation actuelle. La médiane porte sur les 50 écarts calculés par paire. La synthèse privilégie la file avant consultation, sauf si elle est vide et que des patients attendent un transfert.
+4. Clique sur **Revoir les choix** pour changer le délai et sélectionner une action. **Arrêter** permet d’essayer un autre cas. Le chat peut aussi lancer un comparatif avec le créneau fixé à la minute suivante.
+
+Le renfort prend des consultations pendant 30 minutes dès la minute suivante et termine celle qui est en cours à son départ. Le transfert offre une place en plus, même si un créneau habituel tombe à la même minute. La place expire si personne ne peut être transféré.
 
 Le comparatif génère **50 futurs synthétiques** à partir de la situation en cours. Les arrivées déjà observées et les patients présents sont conservés. Dans chaque futur, les trois options partagent les mêmes nouveaux patients, leurs heures d’arrivée et leurs caractéristiques. L’heure du créneau ajouté et celle du renfort sont fixées avant les tirages et affichées dans le tableau. Les fréquences sont reproductibles pour la même situation.
 
-Avec les valeurs de démo, mets la simulation en pause à **09:06**. Le créneau ajouté ramène l’attente cumulée de transfert de **247 à 188 min**, tandis que le renfort laisse cette valeur à 247 min. Pour tester une autre situation, démarre avec **8 lits, 2 médecins et un créneau toutes les 35 minutes**, puis mets en pause à **08:12**. Le renfort ramène l’attente cumulée avant consultation de **351 à 250 min**. Elle atteint 351 min dans le scénario de transfert supplémentaire.
+Les résultats qui suivent concernent la seule trajectoire de démonstration, avec le délai de transfert réglé sur **1 minute**. Choisis **09:06**. Le créneau ajouté ramène l’attente cumulée de transfert de **247 à 188 min**, tandis que le renfort laisse cette valeur à 247 min. Pour tester une autre situation, démarre avec **8 lits, 2 médecins et un créneau toutes les 35 minutes**, puis mets en pause à **08:12**. Le renfort ramène l’attente cumulée avant consultation de **351 à 250 min**. Elle atteint 351 min dans le scénario de transfert supplémentaire.
 
 ## Tester la mascotte et le chat
 
@@ -58,14 +61,15 @@ npm run typecheck
 npm run build
 ```
 
-Pour lancer les deux parcours automatisés dans Chromium, installe le navigateur une première fois avec `npx playwright install chromium --only-shell`, puis exécute `npm run test:e2e`. Les tests lancent leur propre serveur local et vérifient les résultats du comparatif pour une saturation des lits et une file liée à la disponibilité des médecins.
+Pour lancer les trois parcours automatisés dans Chromium, installe le navigateur une première fois avec `npx playwright install chromium --only-shell`, puis exécute `npm run test:e2e`. Les tests lancent leur propre serveur local et vérifient les résultats du comparatif pour une saturation des lits et une file liée à la disponibilité des médecins.
 
 ## Démonstration de soutenance
 
-1. Démarrer la simulation en tant que chef de service. Le tableau de bord signale les seuils de 75 % et de 100 %.
-2. Ouvrir le fil depuis **Coordination des urgences** et cliquer sur **Demander un point d’équipe**. La mascotte relaie les observations de l’infirmier d’accueil, du médecin urgentiste et du gestionnaire des lits. Le premier franchissement de 100 % déclenche aussi un point d’équipe.
-3. Comme chef de service, cliquer sur **Lancer le test** après la proposition de la mascotte.
-4. Afficher le comparatif de l’heure qui suit et repérer l’effet de chaque action sur la saturation, les files et les transferts.
+1. Ouvrir le cas de **08:12**. Demander au jury quelle ressource manque et lui laisser choisir une action. Observer aussi le temps attendu pour un transfert.
+2. Cliquer sur **Arrêter**, puis ouvrir **09:06**. Comparer les effets du transfert après 1 et 30 minutes en conservant la même situation de départ.
+3. Essayer **12:31**. Expliquer comment la file peut diminuer alors que tous les lits restent occupés. Demander à la mascotte « Pourquoi P47 attend-il ? ».
+
+Ces exercices utilisent des patients synthétiques. Les scénarios partagent l’historique, y compris les durées et issues simulées des consultations commencées. L’utilité pour des professionnels reste à évaluer avec eux.
 
 ## Documentation
 
