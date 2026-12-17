@@ -1,5 +1,6 @@
-import { GitCompareArrows } from 'lucide-react';
-import type { ScenarioResult, SessionState } from '../simulation-protocol.ts';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRightLeft, GitCompareArrows, Play, Stethoscope } from 'lucide-react';
+import type { ComparisonState, Decision, ScenarioResult, SessionCommand, SessionState, WaitEffect, WaitMetric } from '../simulation-protocol.ts';
 import { formatTime } from '../simulation-time.ts';
 
 const number = new Intl.NumberFormat('fr-FR');
@@ -12,9 +13,137 @@ const metrics: { key: keyof ScenarioResult; label: string; unit?: string }[] = [
   { key: 'transfers', label: 'Transferts effectués' },
 ];
 
-export function ScenarioComparison({ state, onOpenChat }: { state: SessionState; onOpenChat: () => void }) {
-  const { comparison, baselineHour, status } = state;
-  const canTest = status === 'running' || status === 'paused';
+const actions = {
+  reference: 'Garder l’organisation actuelle',
+  reinforcement: 'Ajouter un médecin',
+  variant: 'Obtenir un transfert',
+};
+
+const measures = {
+  waitingMinutes: 'avant consultation',
+  boardingMinutes: 'avant transfert',
+};
+
+function effectLabel(effect: WaitEffect) {
+  const { medianGain } = effect;
+  if (medianGain === 0) return 'Écart médian nul';
+  return `${number.format(Math.abs(medianGain))} min de ${medianGain > 0 ? 'moins' : 'plus'} en médiane`;
+}
+
+function Outcome({ comparison }: { comparison: ComparisonState }) {
+  const { decision, simulatedFutures, focus } = comparison;
+  const { count, effects } = simulatedFutures;
+  const order: WaitMetric[] = focus === 'waitingMinutes'
+    ? ['waitingMinutes', 'boardingMinutes'] : ['boardingMinutes', 'waitingMinutes'];
+  const medical = effects.reinforcement[focus];
+  const transfer = effects.variant[focus];
+  const lead = medical.improved > transfer.improved ? 'Le renfort médical' : 'Le transfert supplémentaire';
+  const improved = Math.max(medical.improved, transfer.improved);
+  let title = `${lead} réduit l’attente ${measures[focus]} dans ${improved} cas sur ${count}.`;
+  if (medical.improved === transfer.improved) {
+    title = improved === 0
+      ? `Aucune option ne réduit l’attente ${measures[focus]} dans ces ${count} cas.`
+      : `Chaque action réduit l’attente ${measures[focus]} dans ${improved} cas sur ${count}.`;
+  }
+  return (
+    <div className="outcome">
+      <div role="status">
+        {decision && <p className="picked">Ton choix · {actions[decision]}</p>}
+        <h3>{title}</h3>
+      </div>
+      <p className="decision-context">{comparison.context}</p>
+      <p>Écarts par rapport à l’organisation actuelle, avec les mêmes arrivées dans chaque scénario.</p>
+      <div className="wait-effects">
+        {(['reinforcement', 'variant'] as const).map(key => (
+          <section key={key} aria-label={actions[key]}>
+            <h4>{actions[key]}</h4>
+            {order.map(metric => {
+              const effect = effects[key][metric];
+              const equal = count - effect.improved - effect.worsened;
+              return <div key={metric} className="wait-metric">
+                <div><strong>Attente {measures[metric]}</strong><span>{effectLabel(effect)}</span></div>
+                <div className="effect-bar" aria-hidden="true">
+                  <i style={{ width: `${100 * effect.improved / count}%` }} />
+                  <i style={{ width: `${100 * effect.worsened / count}%` }} />
+                </div>
+                <p><b>{effect.improved} baisse{effect.improved > 1 && 's'}</b> · {equal} sans effet · <em>{effect.worsened} hausse{effect.worsened > 1 && 's'}</em></p>
+              </div>;
+            })}
+          </section>
+        ))}
+      </div>
+      <p>Les minutes s’additionnent pour tous les patients. Deux personnes qui attendent 10 min cumulent 20 min.
+        La médiane donne l’écart au milieu des {count} résultats classés.</p>
+    </div>
+  );
+}
+
+function DecisionPanel({ state, disabled, send }: ComparisonProps) {
+  const { snapshot, run, capacity, baselineHour, comparison } = state;
+  const { beds, doctorsAvailable, positions, minute } = snapshot;
+  const [delay, setDelay] = useState(comparison?.startMinute === minute ? comparison.extraTransferMinute - minute : 1);
+  const pending = useRef<Decision | null>(null);
+  useEffect(() => {
+    if (!pending.current || comparison?.decision !== pending.current || comparison.startMinute !== minute
+      || comparison.extraTransferMinute !== minute + delay) return;
+    pending.current = null;
+    const result = document.getElementById('decision-results');
+    result?.focus({ preventScroll: true });
+    result?.scrollIntoView({ block: 'start' });
+  }, [comparison, minute, delay]);
+  const time = (offset: number) => formatTime((minute + offset) * 60, baselineHour);
+  function choose(decision: Decision) {
+    pending.current = decision;
+    send({ type: 'compare', minute, run, decision, delay });
+  }
+  const choices = [
+    { key: 'reference', icon: Play, detail: 'Ressources identiques' },
+    { key: 'reinforcement', icon: Stethoscope, detail: `Pendant 30 min dès ${time(1)}` },
+    { key: 'variant', icon: ArrowRightLeft, detail: `Un créneau en plus à ${time(delay)}` },
+  ] as const;
+  const sameTest = comparison?.startMinute === minute && comparison.extraTransferMinute === minute + delay;
+  return (
+    <div className="decision-panel" role="group" aria-labelledby="comparison-title">
+      <div className="comparison-heading">
+        <h2 id="comparison-title">Que proposes-tu pour l’heure à venir ?</h2>
+        <label>Délai du transfert
+          <select value={delay} onChange={event => setDelay(Number(event.target.value))} disabled={disabled}>
+            {[1, 15, 30, 45].map(value => <option key={value} value={value}>{value} min</option>)}
+          </select>
+        </label>
+      </div>
+      <dl className="decision-stats">
+        <div><dt>Avant consultation</dt><dd>{positions.waiting.length}</dd></div>
+        <div><dt>Lits libres</dt><dd>{beds.available}/{capacity.beds}</dd></div>
+        <div><dt>Médecins libres</dt><dd>{doctorsAvailable}/{capacity.doctors}</dd></div>
+        <div><dt>Avant transfert</dt><dd>{beds.boarding}</dd></div>
+      </dl>
+      <div className="decision-choices">
+        {choices.map(({ key, icon: Icon, detail }) => (
+          <button type="button" key={key} onClick={() => choose(key)} disabled={disabled}
+            aria-pressed={sameTest && comparison?.decision === key}>
+            <Icon size={20} aria-hidden="true" />
+            <span><strong>{actions[key]}</strong><small>{detail}</small></span>
+          </button>
+        ))}
+      </div>
+      {comparison && !sameTest
+        ? <p className="decision-note changed">Le résultat précédent reste affiché. Choisis une action pour tester le créneau de {time(delay)}.</p>
+        : <p className="decision-note">Choisis une action pour comparer les trois options sur 50 scénarios. La simulation reste en pause.</p>}
+    </div>
+  );
+}
+
+interface ComparisonProps {
+  state: SessionState;
+  disabled: boolean;
+  send: (command: SessionCommand) => void;
+}
+
+export function ScenarioComparison(props: ComparisonProps) {
+  const { comparison, baselineHour, status, snapshot } = props.state;
+  const paused = status === 'paused';
+  if (!paused && !comparison) return null;
   const time = (minute: number) => formatTime(minute * 60, baselineHour);
   const options = comparison ? [
     { key: 'variant', title: 'Transfert en plus', detail: `Créneau à ${time(comparison.extraTransferMinute)}`, result: comparison.variant },
@@ -22,18 +151,17 @@ export function ScenarioComparison({ state, onOpenChat }: { state: SessionState;
   ] as const : [];
 
   return (
-    <section className="panel comparison-panel" id="comparaison" aria-labelledby="comparison-title">
-      <div className="comparison-heading">
-        <div>
-          <div className="panel-heading"><GitCompareArrows size={20} aria-hidden="true" /><h2 id="comparison-title">Tester une décision</h2></div>
-          <p>Compare le fonctionnement habituel, un transfert supplémentaire et un renfort médical sur la prochaine heure simulée.</p>
+    <section className="panel comparison-panel" id="comparaison" aria-label="Décisions et résultats">
+      {paused && <DecisionPanel key={snapshot.minute} {...props} />}
+      {comparison && <>
+        <div className="result-heading" id="decision-results" tabIndex={-1}>
+          <GitCompareArrows size={19} aria-hidden="true" />
+          <h2>Résultats de {time(comparison.startMinute)} à {time(comparison.endMinute)}</h2>
+          <span>Créneau testé à {time(comparison.extraTransferMinute)}</span>
+          {paused && <a className="comparison-link" href="#comparaison">Revoir les choix ↑</a>}
         </div>
-        {canTest && <button className="button secondary" type="button" onClick={onOpenChat}>{comparison ? 'Préparer un nouveau test' : 'Préparer le test'}</button>}
-      </div>
-      <p className="comparison-status" role="status">
-        {comparison ? `Projection de ${time(comparison.startMinute)} à ${time(comparison.endMinute)}. ${comparison.simulatedFutures.count} futurs simulés depuis le même état, avec les mêmes arrivées pour les trois options dans chaque futur.`
-          : canTest ? 'La mascotte te guide jusqu’au comparatif dans le fil de discussion.' : 'Aucun test pour cette simulation.'}
-      </p>
+        <Outcome comparison={comparison} />
+      </>}
       {comparison && <div className="comparison-scroll" role="region" aria-label="Résultats du comparatif" tabIndex={0}>
       <table className="comparison-table" aria-label="Effets projetés des décisions">
         <thead>

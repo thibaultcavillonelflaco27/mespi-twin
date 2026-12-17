@@ -62,9 +62,6 @@ test('des lits saturés favorisent le transfert supplémentaire', async ({ page,
   await expect(log.getByText(/19 futurs sur 50 atteignent la saturation des lits d’ici 09:10/)).toBeVisible();
   await expect(log.getByText('MESPI · Point d’équipe', { exact: true })).toBeVisible();
   await expect(log.getByText(/prochain créneau prévu vers l’hospitalisation est à 09:10/)).toBeVisible();
-  await chat.getByRole('button', { name: 'Fermer le fil' }).click();
-
-  await page.getByRole('button', { name: 'Comparer les options' }).click();
   const table = await openComparison(page);
   await expect(table.getByRole('row', { name: /Attente cumulée de transfert/ }).getByRole('cell')).toHaveText([
     '247 min', /188 min\s*-59 min/, /247 min\s*Aucun écart/,
@@ -83,16 +80,33 @@ test('des médecins tous mobilisés avec des lits libres favorisent le renfort m
   const situation = page.getByRole('region', { name: 'État du service' });
   await expect(situation.getByText('0/2', { exact: true })).toBeVisible();
   await expect(situation.getByRole('meter')).toHaveAttribute('aria-valuenow', '25');
-  await page.getByRole('button', { name: 'Mettre en pause' }).click();
-  await expect(page.getByRole('button', { name: 'Reprendre' })).toBeVisible();
-
   await page.getByRole('button', { name: 'Comparer les options' }).click();
-  await page.getByRole('button', { name: 'Envoyer le message' }).click();
-  const table = await openComparison(page);
+  await expect(page.getByRole('button', { name: 'Reprendre' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Effets projetés des décisions' })).toHaveCount(0);
+  await page.getByRole('button', { name: /Ajouter un médecin/ }).click();
+  await expect(page.getByText(/Le renfort médical réduit l’attente avant consultation dans 50 cas sur 50/)).toBeVisible();
+  await expect(page.getByText('32 hausses')).toBeVisible();
+  const table = page.getByRole('table', { name: 'Effets projetés des décisions' });
   await expect(table.getByRole('row', { name: /Attente cumulée avant consultation/ }).getByRole('cell')).toHaveText([
     '351 min', /351 min\s*Aucun écart/, /250 min\s*-101 min/,
   ]);
   await expect(table.getByRole('row', { name: /Futurs sans saturation/ }).getByRole('cell')).toHaveText([
     /100 %\s*50 sur 50/, /100 %\s*50 sur 50/, /100 %\s*50 sur 50/,
   ]);
+});
+
+test('un cas en pause permet de changer le délai et de recommencer sur un autre cas', async ({ page, simulation }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: /12:31/ }).click();
+  await page.getByRole('button', { name: /Garder l’organisation/ }).click();
+  await expect(page.getByText(/Le transfert supplémentaire réduit l’attente avant consultation dans 50 cas sur 50/)).toBeVisible();
+  await page.getByLabel('Délai du transfert').selectOption('30');
+  await page.getByRole('button', { name: /Obtenir un transfert/ }).click();
+  await expect(page.getByText('Créneau testé à 13:01')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole('button', { name: 'Arrêter' }).click();
+  await page.getByRole('button', { name: /09:06/ }).click();
+  await expect(page.getByRole('table', { name: 'Effets projetés des décisions' })).toHaveCount(0);
+  await page.getByRole('button', { name: /Obtenir un transfert/ }).click();
+  await expect(page.getByText('Créneau testé à 09:07')).toBeVisible();
 });

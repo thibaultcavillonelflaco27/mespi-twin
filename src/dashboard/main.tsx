@@ -4,7 +4,7 @@ import {
   Activity, ArrowRight, BedDouble, Bell, CircleAlert, Clock3, Cross, Gauge, GitCompareArrows,
   Pause, Play, RotateCcw, Square, Stethoscope, UsersRound, Volume2, VolumeX,
 } from 'lucide-react';
-import { demoServiceParameters, serviceParameterMaximums, speeds, teamRoles, type DashboardState, type OccupancyAlert, type SessionCommand, type SessionState, type Speed } from '../simulation-protocol.ts';
+import { demoServiceParameters, exercises, serviceParameterMaximums, speeds, teamRoles, type DashboardState, type OccupancyAlert, type SessionCommand, type SessionState, type Speed } from '../simulation-protocol.ts';
 import { AvatarChat } from './avatar-chat.tsx';
 import { formatTime } from '../simulation-time.ts';
 import { ScenarioComparison } from './scenario-comparison.tsx';
@@ -85,9 +85,20 @@ function ServiceSetup({ state, disabled, send, onReview }: {
         <div>
           <p className="welcome-role"><UsersRound size={17} aria-hidden="true" /> Ton rôle · Chef de service</p>
           <h1 id="welcome-title">Pilote ton service d’urgences</h1>
-          <p>Observe l’occupation des lits, écoute le point de l’équipe et compare les décisions possibles quand la situation se tend.</p>
+          <p>Choisis une action et observe ses effets sur l’attente des patients pendant une heure simulée.</p>
         </div>
         <img src="/avatars/mespi-accueil.png" alt="" width="290" height="290" />
+        <div className="exercise-list">
+          <h2>Essayer un cas en pause</h2>
+          {exercises.map(item => (
+            <button type="button" key={item.minute} disabled={disabled}
+              onClick={() => send({ type: 'exercise', minute: item.minute })}>
+              <time>{formatTime(item.minute * 60, state.baselineHour)}</time>
+              <span>{item.label}</span>
+              <ArrowRight size={17} aria-hidden="true" />
+            </button>
+          ))}
+        </div>
       </section>
       <section className="service-setup" aria-labelledby="service-setup-title">
         <h2 id="service-setup-title">Préparer le service</h2>
@@ -199,7 +210,6 @@ function Situation({ state }: { state: SessionState }) {
 
 function SituationBrief({ state, onAsk, onTest }: { state: DashboardState; onAsk: () => void; onTest: () => void }) {
   const { snapshot, forecast, capacity, status, comparison } = state;
-  const active = status === 'running' || status === 'paused';
   const full = snapshot.beds.available === 0;
   const atWarning = capacity.beds - snapshot.beds.available >= Math.ceil(capacity.beds * 0.75);
   const saturationRisk = (forecast?.reaching[100] ?? 0) > 0;
@@ -224,8 +234,8 @@ function SituationBrief({ state, onAsk, onTest }: { state: DashboardState; onAsk
       </div>
       <div className="situation-brief-actions">
         <button type="button" className="button secondary" onClick={onAsk}><UsersRound size={17} aria-hidden="true" />Point d’équipe</button>
-        {active && <button type="button" className="button primary" onClick={onTest}><GitCompareArrows size={17} aria-hidden="true" />Comparer les options</button>}
-        {comparison && <a className="comparison-link" href="#comparaison">Voir le comparatif</a>}
+        {status === 'running' && <button type="button" className="button primary" onClick={onTest}><GitCompareArrows size={17} aria-hidden="true" />Comparer les options</button>}
+        {comparison && status !== 'paused' && <a className="comparison-link" href="#comparaison">Voir le comparatif</a>}
       </div>
     </section>
   );
@@ -303,7 +313,8 @@ function Dashboard() {
 
   function sendSimulationCommand(command: SessionCommand) {
     if (command.type === 'pause' || command.type === 'stop') voice.interrupt?.();
-    if (command.type === 'stop') {
+    if (command.type === 'exercise' || command.type === 'stop') {
+      window.scrollTo(0, 0);
       setChatOpen(false);
       setChatPrompt(undefined);
     }
@@ -317,9 +328,9 @@ function Dashboard() {
 
   const showSetup = state?.status === 'ready' || (state?.status === 'stopped' && state.run !== reviewRun);
 
-  function prepareComparison() {
-    openChat(state?.avatar.proposalAvailable ? 'Lance le comparatif' : 'Propose un comparatif');
-  }
+  const comparison = state && (
+    <ScenarioComparison key={state.run} state={state} send={sendSimulationCommand} disabled={!connected || busy} />
+  );
 
   return (
     <>
@@ -353,7 +364,8 @@ function Dashboard() {
               <span><Activity size={15} aria-hidden="true" /> Simulation sur données synthétiques</span>
             </div>
             <SimulationControls state={state} disabled={!connected || busy} send={sendSimulationCommand} onSetup={() => setReviewRun(undefined)} />
-            <SituationBrief state={state} onAsk={() => openChat('Fais le point avec l’équipe')} onTest={prepareComparison} />
+            <SituationBrief state={state} onAsk={() => openChat('Fais le point avec l’équipe')} onTest={() => sendSimulationCommand({ type: 'pause' })} />
+            {state.status === 'paused' && comparison}
             <div className="workspace">
               <ServiceMap key={state.run} state={state} />
               <aside className="operational-sidebar" aria-label="Suivi du service">
@@ -361,8 +373,8 @@ function Dashboard() {
                 <ActivityTimeline state={state} />
               </aside>
             </div>
+            {state.status !== 'paused' && comparison}
             <TeamPanel state={state} onOpenChat={() => openChat()} />
-            <ScenarioComparison state={state} onOpenChat={prepareComparison} />
             <AlertsPanel alerts={state.alerts} baselineHour={state.baselineHour} />
             <AvatarChat avatar={state.avatar} voiceExpression={voice.expression} baselineHour={state.baselineHour} run={state.run} connected={connected}
               open={chatOpen} prompt={chatPrompt} onOpenChange={setChatOpen} />

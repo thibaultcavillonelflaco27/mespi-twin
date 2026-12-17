@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createAvatar, type IntentProvider } from './avatar.ts';
 import { createMacVoice } from './macos-voice.ts';
-import { isServiceParameters, speeds, type DashboardState, type SessionCommand, type SessionState } from './simulation-protocol.ts';
+import { decisions, exercises, isServiceParameters, speeds, type DashboardState, type SessionCommand, type SessionState } from './simulation-protocol.ts';
 import { createSession } from './simulation-session.ts';
 
 function sendJson(response: ServerResponse, status: number, body: unknown) {
@@ -12,6 +12,19 @@ function sendJson(response: ServerResponse, status: number, body: unknown) {
 function parseCommand(value: unknown): SessionCommand | undefined {
   if (typeof value !== 'object' || value === null || !('type' in value)) return;
   switch (value.type) {
+    case 'exercise':
+      if ('minute' in value && exercises.some(item => item.minute === value.minute)) {
+        return { type: 'exercise', minute: Number(value.minute) };
+      }
+      return;
+    case 'compare': {
+      if (!('decision' in value && 'delay' in value && 'run' in value && 'minute' in value)) return;
+      const decision = decisions.find(option => option === value.decision);
+      const { run, minute, delay } = value;
+      if (!decision || typeof run !== 'number' || typeof minute !== 'number' || typeof delay !== 'number'
+        || !Number.isInteger(delay) || delay < 1 || delay >= 60) return;
+      return { type: 'compare', run, minute, decision, delay };
+    }
     case 'start':
       if (!('parameters' in value)) return { type: 'start' };
       if (isServiceParameters(value.parameters)) return { type: 'start', parameters: value.parameters };

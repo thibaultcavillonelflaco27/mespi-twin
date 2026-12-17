@@ -65,7 +65,13 @@ export function explainState(intent: AvatarSubject, state: SessionState) {
     const bed = positions.beds.find(position => position.occupant?.id === intent.id);
     if (bed) return explainState({ kind: 'bed', id: bed.id }, state);
     const queued = positions.waiting.find(patient => patient.id === intent.id);
-    if (queued) return `Le patient ${queued.id} est en salle d’attente depuis ${clock(queued.sinceMinute)}.`;
+    if (queued) {
+      const reasons = [];
+      if (beds.available === 0) reasons.push('tous les lits sont occupés');
+      if (doctorsAvailable === 0) reasons.push('tous les médecins sont en consultation');
+      const cause = reasons.length ? ` Actuellement, ${reasons.join(' et ')}.` : '';
+      return `Le patient ${queued.id} est en salle d’attente depuis ${clock(queued.sinceMinute)}.${cause} Une consultation exige un lit et un médecin disponibles.`;
+    }
     const latest = state.activity.find(event => event.patientId === intent.id);
     if (latest?.type === 'transfer') return `Le patient ${intent.id} a été transféré vers l’hospitalisation à ${clock(latest.minute)}.`;
     if (latest?.type === 'discharge') return `Le patient ${intent.id} est sorti du service à ${clock(latest.minute)}.`;
@@ -90,8 +96,11 @@ export function explainState(intent: AvatarSubject, state: SessionState) {
       const earliest = queue.reduce((first, patient) => patient.sinceMinute < first.sinceMinute ? patient : first);
       return `L’attente la plus longue dans la file est de ${snapshot.minute - earliest.sinceMinute} min. Le patient ${earliest.id} y est depuis ${formatTime(earliest.sinceMinute * 60, baselineHour)}. L’heure de passage dépend des prochaines places disponibles et de la priorité.`;
     }
-    case 'boarding':
-      return `Patients en attente d’un transfert : ${beds.boarding}. Après leur admission, ils gardent leur lit aux urgences jusqu’au transfert. Leur temps d’attente cumulé est de ${snapshot.metrics.boardingMinutes} min à cette heure simulée.`;
+    case 'boarding': {
+      const current = snapshot.positions.beds.reduce((sum, { occupant }) =>
+        occupant?.phase === 'boarding' ? sum + snapshot.minute - occupant.sinceMinute : sum, 0);
+      return `Patients en attente d’un transfert : ${beds.boarding}. Ils gardent leur lit aux urgences et cumulent ${current} min d’attente. Depuis le début, transferts déjà effectués compris, le total est de ${snapshot.metrics.boardingMinutes} min.`;
+    }
     case 'beds':
       return occupancy;
     case 'available-beds': {
@@ -121,7 +130,10 @@ export function explainState(intent: AvatarSubject, state: SessionState) {
       if (!comparison) return 'Demande-moi de proposer un comparatif pour tester un transfert supplémentaire et un renfort médical sur la prochaine heure simulée.';
       const { startMinute, endMinute, simulatedFutures } = comparison;
       const { count, withoutSaturation } = simulatedFutures;
-      return `De ${clock(startMinute)} à ${clock(endMinute)}, sur ${count} futurs simulés, le service reste sous 100 % à partir de la minute suivante dans ${withoutSaturation.reference} cas en fonctionnement habituel, ${withoutSaturation.variant} avec un transfert supplémentaire et ${withoutSaturation.reinforcement} avec un médecin de renfort.`;
+      const metric = comparison.focus === 'waitingMinutes' ? 'avant consultation' : 'avant transfert';
+      const { variant, reinforcement } = simulatedFutures.effects;
+      const waits = `L’attente ${metric} baisse dans ${variant[comparison.focus].improved} cas avec le transfert et ${reinforcement[comparison.focus].improved} avec le renfort, par rapport au fonctionnement habituel.`;
+      return `De ${clock(startMinute)} à ${clock(endMinute)}, sur ${count} futurs simulés, ${waits} Le service reste sous 100 % d’occupation à partir de la minute suivante dans ${withoutSaturation.reference} cas en fonctionnement habituel, ${withoutSaturation.variant} avec un transfert supplémentaire et ${withoutSaturation.reinforcement} avec un médecin de renfort.`;
     }
     default:
       return 'Cette question sort du périmètre des données simulées, ou je ne l’ai pas comprise. Tu peux préciser ce que tu veux regarder, par exemple le délai avant consultation ou le dernier transfert.';

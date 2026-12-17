@@ -1,8 +1,8 @@
 import { generatePatientArrivals, type ArrivalInterval } from './patient-arrivals.ts';
 import { createSimulation, type DoctorReinforcement, type PatientArrival, type Simulation, type SimulationSnapshot } from './simulation.ts';
-import { demoServiceParameters, isServiceParameters } from './simulation-protocol.ts';
+import { demoServiceParameters, exercises, isServiceParameters } from './simulation-protocol.ts';
 import type {
-  ComparisonState, OccupancyAlert, OccupancyForecast, PatientEvent, ScenarioResult, ServiceParameters, SessionCommand, SessionState, SessionStatus, Speed,
+  ComparisonState, Decision, WaitEffect, OccupancyAlert, OccupancyForecast, PatientEvent, ScenarioResult, ServiceParameters, SessionCommand, SessionState, SessionStatus, Speed,
 } from './simulation-protocol.ts';
 
 const baselineHour = 8;
@@ -70,7 +70,7 @@ function forecastOccupancy(run: Run): SessionState['forecast'] {
   const endMinute = minute + forecastHorizon;
   const reaching = { 75: 0, 100: 0 };
   for (const arrivals of sampleFutureArrivals(minute, endMinute)) {
-    const threshold = highestProjectedThreshold(createEngine(run.parameters, { arrivals }), run.parameters.beds, minute, endMinute);
+    const { threshold } = projectFuture(createEngine(run.parameters, { arrivals }), run.parameters.beds, minute, endMinute);
     if (threshold >= 75) reaching[75] += 1;
     if (threshold === 100) reaching[100] += 1;
   }
@@ -80,16 +80,11 @@ function forecastOccupancy(run: Run): SessionState['forecast'] {
 function projectWindow(parameters: ServiceParameters, startMinute: number, endMinute: number,
   options?: Parameters<typeof createEngine>[1]) {
   const engine = createEngine(parameters, options);
-  const { transferInterval } = parameters;
   let { snapshot } = engine.advanceTo(startMinute);
   const initial = snapshot.metrics;
   let saturatedMinutes = 0;
-  let transferOpportunity: number | undefined;
   for (let minute = startMinute + 1; minute <= endMinute; minute += 1) {
     if (snapshot.beds.available === 0) saturatedMinutes += 1;
-    if (transferOpportunity === undefined && snapshot.beds.boarding > 0 && (transferInterval === 1 || minute % transferInterval !== 0)) {
-      transferOpportunity = minute;
-    }
     ({ snapshot } = engine.advanceTo(minute));
   }
   const metrics: ScenarioResult = {
@@ -98,23 +93,35 @@ function projectWindow(parameters: ServiceParameters, startMinute: number, endMi
     transfers: snapshot.metrics.transfers - initial.transfers,
     saturatedMinutes,
   };
-  return { metrics, transferOpportunity };
+  return metrics;
 }
 
-function compareDecisions(run: Run): ComparisonState {
-  const startMinute = run.snapshot.minute;
+function decisionContext({ beds, doctorsAvailable, positions }: SimulationSnapshot) {
+  if (beds.available === 0 && beds.boarding > 0) {
+    return 'Tous les lits sont pris. Un transfert peut libérer une place pour une consultation si un médecin est disponible.';
+  }
+  if (positions.waiting.length && beds.available > 0 && doctorsAvailable === 0) {
+    return 'Des lits sont libres, mais tous les médecins sont occupés. Un renfort peut commencer une consultation dans un lit libre.';
+  }
+  if (beds.available === 0) return 'Tous les lits sont utilisés en consultation. Un transfert exige une décision d’hospitalisation préalable.';
+  if (beds.boarding > 0) return 'Un patient admis garde son lit jusqu’à son transfert vers un service d’hospitalisation.';
+  return 'Personne n’attend de transfert au départ. Un créneau supplémentaire reste inutilisé si personne ne peut partir à cette heure.';
+}
+
+function compareDecisions(run: Run, delay = 1, decision?: Decision): ComparisonState {
+  const { minute: startMinute, beds, positions } = run.snapshot;
   const endMinute = startMinute + comparisonHorizon;
-  const { transferInterval } = run.parameters;
-  const reference = projectWindow(run.parameters, startMinute, endMinute);
+  const extraTransferMinute = startMinute + delay;
   const nextMinute = startMinute + 1;
-  const extraTransferMinute = reference.transferOpportunity
-    ?? (transferInterval > 1 && nextMinute % transferInterval === 0 ? nextMinute + 1 : nextMinute);
-  const variant = projectWindow(run.parameters, startMinute, endMinute, { extraTransferMinute });
   const doctorReinforcement = { startMinute: nextMinute, endMinute: nextMinute + reinforcementDuration };
-  const reinforcement = projectWindow(run.parameters, startMinute, endMinute, { doctorReinforcement });
-  const simulatedFutures = compareFutureSaturation(run.parameters, startMinute, endMinute, extraTransferMinute, doctorReinforcement);
-  return { startMinute, endMinute, extraTransferMinute, doctorReinforcement,
-    reference: reference.metrics, variant: variant.metrics, reinforcement: reinforcement.metrics, simulatedFutures };
+  const focus = positions.waiting.length === 0 && beds.boarding > 0 ? 'boardingMinutes' : 'waitingMinutes';
+  return {
+    startMinute, endMinute, extraTransferMinute, doctorReinforcement, decision, focus, context: decisionContext(run.snapshot),
+    reference: projectWindow(run.parameters, startMinute, endMinute),
+    variant: projectWindow(run.parameters, startMinute, endMinute, { extraTransferMinute }),
+    reinforcement: projectWindow(run.parameters, startMinute, endMinute, { doctorReinforcement }),
+    simulatedFutures: compareFutures(run.parameters, startMinute, endMinute, extraTransferMinute, doctorReinforcement),
+  };
 }
 
 function* sampleFutureArrivals(startMinute: number, endMinute: number) {
@@ -136,29 +143,60 @@ function* sampleFutureArrivals(startMinute: number, endMinute: number) {
   }
 }
 
-function highestProjectedThreshold(engine: Simulation, beds: number, startMinute: number, endMinute: number) {
-  const { snapshot } = engine.advanceTo(startMinute + 1);
-  if (snapshot.beds.available === 0) return 100;
-  const { events } = engine.advanceTo(endMinute);
+function projectFuture(engine: Simulation, beds: number, startMinute: number, endMinute: number) {
+  // The first complete minute counts for saturation, even if the service was full at the decision.
+  const initial = engine.advanceTo(startMinute).snapshot.metrics;
+  const first = engine.advanceTo(startMinute + 1).snapshot;
+  const { snapshot, events } = engine.advanceTo(endMinute);
   const alerts = events.filter(event => event.type === 'occupancy-alert');
-  if (alerts.some(alert => alert.threshold === 100)) return 100;
-  return beds - snapshot.beds.available >= Math.ceil(beds * 0.75) || alerts.length > 0 ? 75 : 0;
+  const full = first.beds.available === 0 || alerts.some(alert => alert.threshold === 100);
+  const warning = beds - first.beds.available >= Math.ceil(beds * 0.75) || alerts.length > 0;
+  return {
+    threshold: full ? 100 : warning ? 75 : 0,
+    waitingMinutes: snapshot.metrics.waitingMinutes - initial.waitingMinutes,
+    boardingMinutes: snapshot.metrics.boardingMinutes - initial.boardingMinutes,
+  };
 }
 
-function compareFutureSaturation(parameters: ServiceParameters, startMinute: number, endMinute: number,
+function summarizeGains(gains: number[]): WaitEffect {
+  gains.sort((a, b) => a - b);
+  const middle = Math.floor(gains.length / 2);
+  return {
+    improved: gains.filter(value => value > 0).length,
+    worsened: gains.filter(value => value < 0).length,
+    medianGain: (gains[middle] + gains[Math.floor((gains.length - 1) / 2)]) / 2,
+  };
+}
+
+function compareFutures(parameters: ServiceParameters, startMinute: number, endMinute: number,
   extraTransferMinute: number, doctorReinforcement: DoctorReinforcement): ComparisonState['simulatedFutures'] {
   const withoutSaturation = { reference: 0, variant: 0, reinforcement: 0 };
-  const options = [
-    { key: 'reference' }, { key: 'variant', extraTransferMinute }, { key: 'reinforcement', doctorReinforcement },
-  ] as const;
+  const gains = {
+    variant: { waitingMinutes: [] as number[], boardingMinutes: [] as number[] },
+    reinforcement: { waitingMinutes: [] as number[], boardingMinutes: [] as number[] },
+  };
 
   for (const arrivals of sampleFutureArrivals(startMinute, endMinute)) {
-    for (const { key, ...intervention } of options) {
-      const engine = createEngine(parameters, { ...intervention, arrivals });
-      if (highestProjectedThreshold(engine, parameters.beds, startMinute, endMinute) < 100) withoutSaturation[key] += 1;
+    const simulate = (options: Parameters<typeof createEngine>[1]) =>
+      projectFuture(createEngine(parameters, { ...options, arrivals }), parameters.beds, startMinute, endMinute);
+    const reference = simulate({});
+    if (reference.threshold < 100) withoutSaturation.reference += 1;
+    const variant = simulate({ extraTransferMinute });
+    const reinforcement = simulate({ doctorReinforcement });
+    for (const key of ['variant', 'reinforcement'] as const) {
+      const result = key === 'variant' ? variant : reinforcement;
+      if (result.threshold < 100) withoutSaturation[key] += 1;
+      gains[key].waitingMinutes.push(reference.waitingMinutes - result.waitingMinutes);
+      gains[key].boardingMinutes.push(reference.boardingMinutes - result.boardingMinutes);
     }
   }
-  return { count: futureCount, withoutSaturation };
+  const summarize = (values: typeof gains.variant) => ({
+    waitingMinutes: summarizeGains(values.waitingMinutes),
+    boardingMinutes: summarizeGains(values.boardingMinutes),
+  });
+  return { count: futureCount, withoutSaturation, effects: {
+    variant: summarize(gains.variant), reinforcement: summarize(gains.reinforcement),
+  } };
 }
 
 function advanceEngine(run: Run, minute: number) {
@@ -211,6 +249,21 @@ export function createSession(now = () => performance.now()) {
     dispatch(command: SessionCommand): SessionState | undefined {
       advanceClock();
       switch (command.type) {
+        case 'exercise': {
+          if (run.status !== 'ready' && run.status !== 'stopped') return;
+          const exercise = exercises.find(item => item.minute === command.minute);
+          if (!exercise) return;
+          run = createRun(nextRunId++, { ...demoServiceParameters, doctors: exercise.doctors });
+          run.status = 'paused';
+          run.elapsedMs = exercise.minute * 60_000;
+          advanceEngine(run, exercise.minute);
+          break;
+        }
+        case 'compare':
+          if (run.status !== 'paused' || run.id !== command.run || run.snapshot.minute !== command.minute
+            || !Number.isInteger(command.delay) || command.delay < 1 || command.delay >= comparisonHorizon) return;
+          run.comparison = compareDecisions(run, command.delay, command.decision);
+          break;
         case 'start':
           if (run.status !== 'ready' && run.status !== 'stopped') return;
           if (command.parameters !== undefined && !isServiceParameters(command.parameters)) return;

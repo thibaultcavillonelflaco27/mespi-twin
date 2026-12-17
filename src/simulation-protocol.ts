@@ -15,7 +15,21 @@ export function isServiceParameters(value: unknown): value is ServiceParameters 
   });
 }
 
+export const exercises = [
+  { minute: 12, doctors: 2, label: 'Deux patients attendent' },
+  { minute: 66, doctors: 6, label: 'Tous les lits occupés' },
+  { minute: 271, doctors: 6, label: 'Sept transferts en attente' },
+] as const;
+
+export const decisions = ['reference', 'variant', 'reinforcement'] as const;
+export type Decision = typeof decisions[number];
+export type Intervention = Exclude<Decision, 'reference'>;
+export type WaitMetric = 'waitingMinutes' | 'boardingMinutes';
+export interface WaitEffect { improved: number; worsened: number; medianGain: number }
+
 export type SessionCommand =
+  | { type: 'exercise'; minute: number }
+  | { type: 'compare'; run: number; minute: number; decision: Decision; delay: number }
   | { type: 'start'; parameters?: ServiceParameters }
   | { type: 'pause' | 'resume' | 'stop' | 'launch-variant' }
   | { type: 'speed'; speed: Speed };
@@ -37,7 +51,14 @@ export interface ComparisonState {
   variant: ScenarioResult;
   reinforcement: ScenarioResult;
   doctorReinforcement: DoctorReinforcement;
-  simulatedFutures: { count: number; withoutSaturation: Record<'reference' | 'variant' | 'reinforcement', number> };
+  decision?: Decision;
+  focus: WaitMetric;
+  context: string;
+  simulatedFutures: {
+    count: number;
+    withoutSaturation: Record<Decision, number>;
+    effects: Record<Intervention, Record<WaitMetric, WaitEffect>>;
+  };
 }
 
 export interface SessionState {
