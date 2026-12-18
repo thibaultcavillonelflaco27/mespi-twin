@@ -26,9 +26,14 @@ test('la mascotte accueille avant le premier message et réagit aux seuils sans 
   assert.equal(mascot.read(session.read()).expression, 'vigilance');
   session.dispatch({ type: 'resume' });
   time += 43_000;
-  const saturation = mascot.read(session.read());
+  const running = session.read();
+  const saturation = mascot.read(running);
   assert.equal(saturation.expression, 'saturation');
   assert.ok(saturation.messages.some(message => message.alert === 100 && message.minute === 66));
+
+  await mascot.submit('Combien de lits sont occupés ?', running, launch);
+  const liveAnswer = mascot.read(running).messages.at(-1);
+  assert.equal(mascot.speechText(response.conversationId, liveAnswer.id), `À 09:06. ${liveAnswer.text}`);
 });
 
 test('un modèle lent laisse apparaître l’observation et un échec revient aux réponses locales', async () => {
@@ -89,7 +94,7 @@ test('la mascotte relaie le point des trois rôles et le chef de service valide 
   assert.deepEqual(brief.briefing.map(item => item.role), ['intake', 'physician', 'beds']);
   assert.match(brief.briefing[1].text, /4 patients admis/);
   assert.match(brief.briefing[2].text, /09:10/);
-  assert.match(mascot.speechText(report.conversationId, brief.id), /Gestionnaire des lits/);
+  assert.match(mascot.speechText(report.conversationId, brief.id), /Point d’équipe à 09:06/);
   assert.equal(mascot.read(state).messages.filter(message => message.briefing).length, 1);
   assert.equal(state.comparison, null);
 

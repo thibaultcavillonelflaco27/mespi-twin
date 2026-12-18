@@ -28,15 +28,17 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
   let topic: { run: number; intent: AvatarSubject } | undefined;
 
   function append(role: ChatMessage['role'], text: string, state: SessionState, minute = state.snapshot.minute,
-    options: Pick<ChatMessage, 'alert' | 'forecast' | 'textOnly' | 'comparisonReady' | 'briefing'> = {}) {
+    options: Pick<ChatMessage, 'alert' | 'forecast' | 'textOnly' | 'comparisonReady' | 'briefing' | 'automatic' | 'spokenText'> = {}) {
     messages.push({ id: ++nextId, role, text, run: state.run, minute, ...options });
     if (messages.length > 100) messages.shift();
   }
 
-  function relayBriefing(state: SessionState) {
+  function relayBriefing(state: SessionState, automatic = false) {
     const briefing = teamObservations(state);
     const text = briefing.map(item => `${teamRoles[item.role]}. ${item.text}`).join(' ');
-    append('avatar', text, state, state.snapshot.minute, { briefing });
+    const time = formatTime(state.snapshot.minute * 60, state.baselineHour);
+    const spokenText = automatic ? `Point d’équipe à ${time}. Les observations sont dans le fil.` : `Point d’équipe à ${time}. ${text}`;
+    append('avatar', text, state, state.snapshot.minute, { briefing, automatic: automatic ? true : undefined, spokenText });
   }
 
   function observe(state: SessionState) {
@@ -59,12 +61,14 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
     const { beds, doctorsAvailable } = state.snapshot;
     if (!observation.saturationBriefed && (state.status === 'running' || state.status === 'paused')
       && state.alerts.some(alert => alert.threshold === 100)) {
-      relayBriefing(state);
+      relayBriefing(state, true);
       observation.saturationBriefed = true;
     }
     const blocked = beds.available === 0 && beds.boarding > 0 && doctorsAvailable > 0 && waitingCount(state) > 0;
     if (blocked && !observation.blocked && elapsedSince('blocked') >= alertSpacingMs && elapsedSince(100) >= alertSpacingMs) {
-      append('avatar', `Des patients attendent alors que des médecins sont libres. Les lits sont tous occupés, dont ${beds.boarding} par des patients qui attendent un transfert.`, state);
+      const time = formatTime(state.snapshot.minute * 60, state.baselineHour);
+      append('avatar', `À ${time}, des patients attendent alors que des médecins sont libres. Les lits sont tous occupés, dont ${beds.boarding} par des patients qui attendent un transfert.`,
+        state, state.snapshot.minute, { automatic: true });
       observation.announced.blocked = wallTime;
     }
     observation.blocked = blocked;
@@ -91,8 +95,8 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
     const until = formatTime(untilMinute * 60, state.baselineHour);
     const risk = threshold === 100 ? 'atteignent la saturation des lits' : 'atteignent au moins 75 % d’occupation';
     const offer = proposalRun !== state.run && !state.comparison ? ` ${propose(state)}` : '';
-    append('avatar', `Attention, ${count} futurs sur ${forecast.count} ${risk} d’ici ${until}.${offer}`,
-      state, state.snapshot.minute, { forecast: { threshold, untilMinute } });
+    const spokenText = `Attention, ${count} futurs sur ${forecast.count} ${risk} d’ici ${until}.`;
+    append('avatar', `${spokenText}${offer}`, state, state.snapshot.minute, { forecast: { threshold, untilMinute }, spokenText });
     announced[threshold] = { count, wallTime };
   }
 
@@ -130,7 +134,8 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
     get pending() { return pending; },
     speechText(conversation: string, id: number) {
       if (conversation !== conversationId) return;
-      return messages.find(message => message.id === id && message.role === 'avatar' && !message.textOnly)?.text;
+      const message = messages.find(item => item.id === id && item.role === 'avatar' && !item.textOnly);
+      return message?.spokenText ?? message?.text;
     },
     read(state: SessionState): AvatarState {
       observe(state);
@@ -153,6 +158,7 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
         }
         let reply: string;
         let textOnly = false;
+        let spokenText: string | undefined;
         let comparisonReady: true | undefined;
         if (/^(lance|lancer) (?:la variante|le comparatif)( s il te plait)?$/.test(normalized)) {
           const confirmation = confirm(state, launch);
@@ -169,8 +175,11 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
           if (intent !== 'unknown' && intent !== 'proposal') topic = { run: state.run, intent };
           textOnly = intent === 'unknown';
           reply = intent === 'proposal' ? propose(state) : explainState(intent, state);
+          if (!textOnly && intent !== 'proposal' && intent !== 'comparison' && state.status === 'running') {
+            spokenText = `À ${formatTime(state.snapshot.minute * 60, state.baselineHour)}. ${reply}`;
+          }
         }
-        append('avatar', reply, state, state.snapshot.minute, { textOnly: textOnly ? true : undefined, comparisonReady });
+        append('avatar', reply, state, state.snapshot.minute, { textOnly: textOnly ? true : undefined, comparisonReady, spokenText });
         if (!textOnly) speakingUntil = now() + 2_000;
       } finally {
         pending = false;

@@ -101,6 +101,8 @@ export interface ChatMessage {
   briefing?: TeamObservation[];
   comparisonReady?: true;
   textOnly?: true;
+  automatic?: true;
+  spokenText?: string;
 }
 
 export interface AvatarState {

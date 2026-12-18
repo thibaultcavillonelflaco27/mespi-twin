@@ -1,10 +1,25 @@
-import type { AvatarState, SessionStatus } from '../simulation-protocol.ts';
+import type { AvatarState, ChatMessage, SessionStatus } from '../simulation-protocol.ts';
 
 type VoiceExpression = 'parole' | 'vigilance' | 'saturation';
 export interface VoiceMessage { text: string; id: number; conversationId: string }
 type SimulationClock = { minute: number; run: number; occupancy: number };
-type SpokenForecast = { untilMinute: number; run: number; threshold: 75 | 100 };
-type Clip = VoiceMessage & { expression: VoiceExpression; alert?: 75 | 100; expiresAt?: number; forecast?: SpokenForecast };
+type Clip = VoiceMessage & {
+  expression: VoiceExpression; run: number; minute: number; alert?: 75 | 100; expiresAt?: number; forecast?: ChatMessage['forecast'];
+};
+
+const noticeLifetimeMs = 8_000;
+const noticeLifetimeMinutes = 6;
+
+function noticePriority(clip: Clip) {
+  if (clip.alert) return clip.alert === 100 ? 5 : 4;
+  if (clip.forecast) return clip.forecast.threshold === 100 ? 3 : 2;
+  return 1;
+}
+
+function takesNoticePriority(candidate: Clip, current: Clip) {
+  const difference = noticePriority(candidate) - noticePriority(current);
+  return difference > 0 || (difference === 0 && candidate.id > current.id);
+}
 
 export interface VoiceFailure { message: string; waitForGesture?: boolean }
 
@@ -25,19 +40,26 @@ export function createAvatarVoice(output: VoiceOutput, onChange: (state: VoiceSt
   let sessionStatus: SessionStatus | undefined;
   let current: SimulationClock = { minute: 0, run: 0, occupancy: 0 };
   let lastMessageId = 0;
-  let active: { clip: Clip; stop: () => void } | undefined;
-  let queue: Clip[] = [];
+  let latestUserId = 0;
+  let active: { clip: Clip; started: boolean; stop: () => void } | undefined;
+  let pendingReply: Clip | undefined;
+  let pendingNotice: Clip | undefined;
 
   function update(next: VoiceState) {
     state = next;
     onChange(state);
   }
 
-  function clearAudio() {
+  function stopActive() {
     const previous = active;
     active = undefined;
-    queue.length = 0;
     previous?.stop();
+  }
+
+  function clearAudio() {
+    pendingReply = undefined;
+    pendingNotice = undefined;
+    stopActive();
   }
 
   function interrupt() {
@@ -45,24 +67,47 @@ export function createAvatarVoice(output: VoiceOutput, onChange: (state: VoiceSt
     if (state.expression) update({ ...state, expression: null });
   }
 
-  function isPastForecast(forecast: SpokenForecast | undefined) {
-    return !!forecast && (forecast.run !== current.run || forecast.untilMinute <= current.minute || current.occupancy >= forecast.threshold);
+  function isStale(clip: Clip) {
+    if (clip.run !== current.run) return true;
+    if (clip.expiresAt === undefined) return clip.id < latestUserId;
+    if (clip.expiresAt <= now() || current.minute - clip.minute > noticeLifetimeMinutes) return true;
+    if (clip.alert) return current.occupancy < clip.alert;
+    const forecast = clip.forecast;
+    return !!forecast && (forecast.untilMinute <= current.minute || current.occupancy >= forecast.threshold);
+  }
+
+  function enqueue(clip: Clip) {
+    if (isStale(clip)) return;
+    if (clip.expiresAt === undefined) {
+      if (!pendingReply || pendingReply.id < clip.id) pendingReply = clip;
+    } else if (!pendingNotice || isStale(pendingNotice) || takesNoticePriority(clip, pendingNotice)) {
+      pendingNotice = clip;
+    }
   }
 
   function playNext() {
     if (!state.enabled || !activated || active) return;
-    let clip = queue.shift();
-    while (clip && ((clip.expiresAt ?? Infinity) <= now() || isPastForecast(clip.forecast))) clip = queue.shift();
-    if (!clip) return;
-    play(clip);
+    if (pendingReply && isStale(pendingReply)) pendingReply = undefined;
+    if (pendingNotice && isStale(pendingNotice)) pendingNotice = undefined;
+    if (pendingReply) {
+      const clip = pendingReply;
+      pendingReply = undefined;
+      play(clip);
+    } else if (pendingNotice) {
+      const clip = pendingNotice;
+      pendingNotice = undefined;
+      play(clip);
+    }
   }
 
   function play(clip: Clip) {
-    const playback = { clip, stop: () => {} };
+    const playback = { clip, started: false, stop: () => {} };
     active = playback;
     playback.stop = output.play(clip, {
       start() {
-        if (active === playback) update({ ...state, expression: clip.expression });
+        if (active !== playback) return;
+        playback.started = true;
+        update({ ...state, expression: clip.expression });
       },
       finish(error) {
         if (active !== playback) return;
@@ -70,7 +115,7 @@ export function createAvatarVoice(output: VoiceOutput, onChange: (state: VoiceSt
         if (error) {
           if (error.waitForGesture) {
             activated = false;
-            queue.unshift(clip);
+            enqueue(clip);
             update({ enabled: true, expression: null, error: error.message });
             return;
           }
@@ -87,39 +132,39 @@ export function createAvatarVoice(output: VoiceOutput, onChange: (state: VoiceSt
   return {
     sync(avatar: AvatarState, status: SessionStatus, clock: SimulationClock) {
       const simulationHalted = status !== sessionStatus && (status === 'paused' || status === 'stopped');
+      const runChanged = clock.run !== current.run;
       sessionStatus = status;
       current = clock;
       if (avatar.conversationId !== conversationId || simulationHalted) {
         conversationId = avatar.conversationId;
         lastMessageId = avatar.messages.at(-1)?.id ?? 0;
+        latestUserId = 0;
         interrupt();
         return;
       }
-      if (active && isPastForecast(active.clip.forecast)) {
-        const expired = active;
-        active = undefined;
-        expired.stop();
-        if (state.expression) update({ ...state, expression: null });
+      if (runChanged) {
+        latestUserId = 0;
+        interrupt();
       }
       for (const message of avatar.messages) {
         if (message.id <= lastMessageId) continue;
         lastMessageId = message.id;
+        if (message.run !== clock.run) continue;
+        if (message.role === 'user') latestUserId = message.id;
         if (!state.enabled || message.role !== 'avatar' || message.textOnly) continue;
-        const spoken = { text: message.text, id: message.id, conversationId: avatar.conversationId };
-        if (message.alert) {
-          if (status !== 'running') continue;
-          const threshold = message.alert;
-          const wallTime = now();
-          if (queue.some(clip => clip.alert === 100 && threshold === 75 && (clip.expiresAt ?? 0) > wallTime)) continue;
-          queue = queue.filter(clip => !clip.alert);
-          queue.push({ ...spoken, alert: threshold, expression: threshold === 100 ? 'saturation' : 'vigilance', expiresAt: wallTime + 10_000 });
-        } else if (message.forecast) {
-          const forecast = { ...message.forecast, run: message.run };
-          if (status !== 'running' || isPastForecast(forecast)) continue;
-          queue.push({ ...spoken, expression: 'vigilance', forecast, expiresAt: now() + 10_000 });
-        } else {
-          queue.push({ ...spoken, expression: 'parole' });
-        }
+        const automatic = message.alert || message.forecast || message.automatic;
+        if (automatic && status !== 'running') continue;
+        enqueue({ text: message.spokenText ?? message.text, id: message.id, conversationId: avatar.conversationId,
+          run: message.run, minute: message.minute, alert: message.alert,
+          forecast: message.forecast,
+          expression: message.alert === 100 ? 'saturation' : message.alert || message.forecast ? 'vigilance' : 'parole',
+          expiresAt: automatic ? now() + noticeLifetimeMs : undefined,
+        });
+      }
+      if (active && !active.started) {
+        const clip = active.clip;
+        const priorityNotice = pendingNotice && !isStale(pendingNotice) && takesNoticePriority(pendingNotice, clip);
+        if (isStale(clip) || (clip.expiresAt !== undefined && (pendingReply || priorityNotice))) stopActive();
       }
       playNext();
     },

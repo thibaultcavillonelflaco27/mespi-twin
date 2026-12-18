@@ -45,11 +45,13 @@ Le mode local répond aux questions courantes sans clé, comme **« Combien de p
 
 ## Tester la voix
 
-1. La voix est active par défaut. Démarre la simulation ou pose une question pour autoriser la lecture lors du premier clic. La mascotte lit ses réponses et ses alertes, même lorsque le fil est fermé.
+1. La voix est active par défaut. Démarre la simulation ou pose une question pour autoriser la lecture lors du premier clic. La mascotte peut parler même lorsque le fil est fermé.
 2. Quand plusieurs voix françaises sont disponibles, le menu en haut de la page permet d’en choisir une. Le choix s’applique à partir du prochain message.
 3. Clique sur **Couper le son** pendant une lecture. La voix s’arrête immédiatement. À la réactivation, les prochains messages reprennent la parole directement.
 
 Sur macOS, la lecture privilégie la voix française **Thomas** de l’appareil quand elle est disponible. La synthèse du navigateur prend le relais sur les autres appareils. La mascotte espace les annonces d’un même seuil de 15 secondes réelles, même en mode accéléré. Le tableau de bord conserve tous les franchissements. Mettre la simulation en pause ou l’arrêter coupe la lecture et efface les annonces en attente.
+
+Pour tester la lecture à vitesse élevée, enchaîne plusieurs questions pendant que la mascotte parle. Elle termine sa phrase puis donne la priorité à la dernière réponse. Une annonce automatique en attente peut être remplacée par une alerte plus importante. Elle expire après 8 secondes réelles, au-delà de 6 minutes simulées ou dès que le seuil annoncé cesse d’être pertinent. Le fil conserve les réponses et les annonces écartées à l’oral.
 
 ## Vérifier le moteur en local
 

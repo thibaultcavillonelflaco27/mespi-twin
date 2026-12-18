@@ -28,13 +28,12 @@ test('la voix s’active par défaut en silence et lit les nouveaux messages une
   sync([{ ...warning, id: 1 }]);
   player.activate();
   assert.deepEqual(utterances, []);
-  sync([user, warning]);
-  sync([user, warning, reply, full]);
-  sync([user, warning, reply, full]);
+  sync([user, warning], 'demo', 'running', 23, 75);
   assert.deepEqual(utterances.map(utterance => utterance.text), [warning.text]);
-
   utterances[0].start();
   assert.equal(state().expression, 'vigilance');
+  sync([user, warning, reply, full], 'demo', 'running', 66, 100);
+  sync([user, warning, reply, full], 'demo', 'running', 66, 100);
   utterances[0].finish();
   utterances[1].start();
   assert.equal(state().expression, 'parole');
@@ -49,8 +48,9 @@ test('couper le son arrête la lecture et ne rejoue pas les messages reçus pend
   const { player, utterances, sync, state } = createTestVoice();
   sync([]);
   player.activate();
-  sync([warning, reply]);
+  sync([warning], 'demo', 'running', 23, 75);
   utterances[0].start();
+  sync([warning, reply], 'demo', 'running', 23, 75);
   player.mute();
   assert.equal(utterances[0].stopped, true);
   assert.deepEqual(state(), { enabled: false, expression: null });
@@ -70,7 +70,50 @@ test('la voix saute les messages réservés au chat écrit', () => {
   assert.deepEqual(utterances.map(utterance => utterance.text), [reply.text]);
 });
 
-test('la voix interrompt la prévision quand le seuil annoncé est atteint', () => {
+test('des demandes rapprochées laissent finir la phrase et privilégient la dernière réponse', () => {
+  const { player, utterances, sync } = createTestVoice();
+  const second = { ...reply, id: 8, text: 'Deux médecins sont disponibles.' };
+  const third = { ...reply, id: 10, text: 'Trois patients attendent.', spokenText: 'À 09:06. Trois patients attendent.' };
+  sync([]);
+  player.activate();
+  sync([reply], 'demo', 'running', 23);
+  utterances[0].start();
+  sync([full, { ...user, id: 7 }, second, { ...user, id: 9 }, third], 'demo', 'running', 66, 100);
+  assert.equal(utterances[0].stopped, false);
+  utterances[0].finish();
+  assert.deepEqual(utterances.map(utterance => utterance.text), [reply.text, third.spokenText]);
+  utterances[1].start();
+  sync([], 'demo', 'running', 73, 100);
+  utterances[1].finish();
+  assert.equal(utterances.length, 2);
+});
+
+test('une réponse prend la place d’une alerte dont le chargement est en cours', () => {
+  const { player, utterances, sync, state } = createTestVoice();
+  sync([]);
+  player.activate();
+  sync([warning], 'demo', 'running', 23, 75);
+  assert.equal(state(), undefined);
+  sync([warning, reply], 'demo', 'running', 23, 75);
+  assert.equal(utterances[0].stopped, true);
+  utterances[1].start();
+  assert.equal(state().expression, 'parole');
+  assert.deepEqual(utterances.map(utterance => utterance.text), [warning.text, reply.text]);
+});
+
+test('en accéléré une alerte ne démarre plus après la fin de la saturation', () => {
+  const { player, utterances, sync } = createTestVoice();
+  sync([]);
+  player.activate();
+  sync([reply], 'demo', 'running', 23);
+  utterances[0].start();
+  sync([full], 'demo', 'running', 66, 100);
+  sync([full], 'demo', 'running', 86, 50);
+  utterances[0].finish();
+  assert.deepEqual(utterances.map(utterance => utterance.text), [reply.text]);
+});
+
+test('la voix finit la prévision commencée avant de lire le franchissement constaté', () => {
   const { player, utterances, sync } = createTestVoice();
   const projection = { ...warning, id: 2, alert: undefined, text: '17 futurs sur 50 atteignent 75 % d’ici 08:30.',
     forecast: { untilMinute: 30, threshold: 75 } };
@@ -79,7 +122,9 @@ test('la voix interrompt la prévision quand le seuil annoncé est atteint', () 
   sync([projection], 'demo', 'running', 20);
   utterances[0].start();
   sync([projection, warning], 'demo', 'running', 23, 75);
-  assert.equal(utterances[0].stopped, true);
+  assert.equal(utterances[0].stopped, false);
+  assert.equal(utterances.length, 1);
+  utterances[0].finish();
   assert.deepEqual(utterances.map(utterance => utterance.text), [projection.text, warning.text]);
 });
 
@@ -88,8 +133,9 @@ for (const status of ['paused', 'stopped']) {
     const { player, utterances, sync, state } = createTestVoice();
     sync([]);
     player.activate();
-    sync([warning, reply]);
+    sync([warning], 'demo', 'running', 23, 75);
     utterances[0].start();
+    sync([warning, reply], 'demo', 'running', 23, 75);
 
     sync([warning, reply, full], 'demo', status);
     assert.equal(utterances[0].stopped, true);
@@ -107,14 +153,14 @@ test('un échec coupe la voix et une nouvelle session reprend sans lire son hist
   const { player, utterances, sync, state } = createTestVoice();
   sync([]);
   player.activate();
-  sync([warning]);
+  sync([warning], 'demo', 'running', 23, 75);
   utterances[0].finish({ message: 'Voix indisponible.' });
   assert.deepEqual(state(), { enabled: false, expression: null, error: 'Voix indisponible.' });
   player.enable();
   sync([reply]);
   sync([{ ...warning, id: 1 }], 'nouvelle');
   assert.equal(utterances[1].stopped, true);
-  sync([{ ...warning, id: 1 }, { ...full, id: 2 }], 'nouvelle');
+  sync([{ ...warning, id: 1 }, { ...full, id: 2 }], 'nouvelle', 'running', 66, 100);
   assert.deepEqual(utterances.map(utterance => utterance.text), [warning.text, reply.text, full.text]);
 });
 
@@ -124,11 +170,13 @@ test('une alerte plus grave remplace les alertes en attente et les annonces pér
   sync([]);
   player.activate();
   sync([{ ...reply, id: 1 }]);
-  sync([warning, full, { ...warning, id: 6 }]);
+  utterances[0].start();
+  sync([{ ...warning, minute: 65 }, full, { ...warning, id: 6, minute: 66 }], 'demo', 'running', 66, 100);
   utterances[0].finish();
   assert.deepEqual(utterances.map(utterance => utterance.text), [reply.text, full.text]);
-  sync([{ ...warning, id: 7 }, { ...reply, id: 8 }]);
-  time = 11_000;
+  utterances[1].start();
+  sync([{ ...warning, id: 7, minute: 67 }, { ...reply, id: 8 }], 'demo', 'running', 67, 75);
+  time = 9_000;
   utterances[1].finish();
   assert.deepEqual(utterances.map(utterance => utterance.text), [reply.text, full.text, reply.text]);
 });
