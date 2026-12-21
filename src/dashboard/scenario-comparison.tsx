@@ -30,6 +30,25 @@ function effectLabel(effect: WaitEffect) {
   return `${number.format(Math.abs(medianGain))} min de ${medianGain > 0 ? 'moins' : 'plus'} en médiane`;
 }
 
+function MetricValue({ value, reference, unit }: { value: number; reference?: number; unit?: string }) {
+  const suffix = unit ? ` ${unit}` : '';
+  const difference = reference === undefined ? undefined : value - reference;
+  return <>
+    {number.format(value)}{suffix}
+    {difference !== undefined && <span className="comparison-difference">
+      {difference === 0 ? 'Aucun écart' : `${signedNumber.format(difference)}${suffix}`}
+    </span>}
+  </>;
+}
+
+function SaturationResult({ withoutSaturation, count }: { withoutSaturation: number; count: number }) {
+  const share = Math.round(withoutSaturation * 100 / count);
+  return <>
+    <strong>{share} %</strong><span>{withoutSaturation} sur {count}</span>
+    <div className="future-bar" aria-hidden="true"><div style={{ width: `${share}%` }} /></div>
+  </>;
+}
+
 function Outcome({ comparison }: { comparison: ComparisonState }) {
   const { decision, simulatedFutures, focus } = comparison;
   const { count, effects } = simulatedFutures;
@@ -146,6 +165,7 @@ export function ScenarioComparison(props: ComparisonProps) {
   if (!paused && !comparison) return null;
   const time = (minute: number) => formatTime(minute * 60, baselineHour);
   const options = comparison ? [
+    { key: 'reference', title: 'Fonctionnement habituel', detail: '', result: comparison.reference },
     { key: 'variant', title: 'Transfert en plus', detail: `Créneau à ${time(comparison.extraTransferMinute)}`, result: comparison.variant },
     { key: 'reinforcement', title: 'Renfort médical', detail: `1 médecin de ${time(comparison.doctorReinforcement.startMinute)} à ${time(comparison.doctorReinforcement.endMinute)}`, result: comparison.reinforcement },
   ] as const : [];
@@ -161,49 +181,61 @@ export function ScenarioComparison(props: ComparisonProps) {
           {paused && <a className="comparison-link" href="#comparaison">Revoir les choix ↑</a>}
         </div>
         <Outcome comparison={comparison} />
-      </>}
-      {comparison && <div className="comparison-scroll" role="region" aria-label="Résultats du comparatif" tabIndex={0}>
-      <table className="comparison-table" aria-label="Effets projetés des décisions">
-        <thead>
-          <tr>
-            <th scope="col">Indicateur</th>
-            <th scope="col">Fonctionnement habituel</th>
-            {options.map(option => <th key={option.key} scope="col">{option.title}<span>{option.detail}</span></th>)}
-          </tr>
-        </thead>
-        <tbody className="future-results">
-          <tr>
-            <th scope="row">Futurs sans saturation<span>Occupation inférieure à 100 % à chaque minute projetée</span></th>
-            {(['reference', ...options.map(option => option.key)] as const).map(key => {
-              const { count, withoutSaturation } = comparison.simulatedFutures;
-              const share = Math.round(withoutSaturation[key] * 100 / count);
-              return <td key={key}>
-                <strong>{share} %</strong><span>{withoutSaturation[key]} sur {count}</span>
-                <div className="future-bar" aria-hidden="true"><div style={{ width: `${share}%` }} /></div>
-              </td>;
-            })}
-          </tr>
-        </tbody>
-        <tbody>
-          <tr className="comparison-detail-heading"><th scope="rowgroup" colSpan={4}>Indicateurs pour la trajectoire de démonstration</th></tr>
-          {metrics.map(({ key, label, unit }) => {
-            const suffix = unit ? ` ${unit}` : '';
-            return (
-              <tr key={key}>
-                <th scope="row">{label}</th>
-                <td>{number.format(comparison.reference[key])}{suffix}</td>
-                {options.map(option => {
-                  const difference = option.result[key] - comparison.reference[key];
-                  return <td key={option.key}>{number.format(option.result[key])}{suffix}
-                    <span className="comparison-difference">{difference === 0 ? 'Aucun écart' : `${signedNumber.format(difference)}${suffix}`}</span>
-                  </td>;
-                })}
+        <section className="comparison-cards" aria-label="Indicateurs par option">
+          <p>Un futur sans saturation reste sous 100 % d’occupation à chaque minute projetée.</p>
+          {options.map(option => (
+            <section className="comparison-card" key={option.key} aria-label={option.title}>
+              <header><h3>{option.title}</h3>{option.detail && <p>{option.detail}</p>}</header>
+              <dl className="comparison-card-future future-results">
+                <dt>Futurs sans saturation</dt>
+                <dd><SaturationResult withoutSaturation={comparison.simulatedFutures.withoutSaturation[option.key]}
+                  count={comparison.simulatedFutures.count} /></dd>
+              </dl>
+              <p className="comparison-card-caption">Trajectoire de démonstration</p>
+              <dl className="comparison-card-metrics">
+                {metrics.map(({ key, label, unit }) => (
+                  <div key={key}>
+                    <dt>{label}</dt>
+                    <dd><MetricValue value={option.result[key]} unit={unit}
+                      reference={option.key === 'reference' ? undefined : comparison.reference[key]} /></dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+        </section>
+        <div className="comparison-scroll" role="region" aria-label="Résultats du comparatif" tabIndex={0}>
+          <table className="comparison-table" aria-label="Effets projetés des décisions">
+            <thead>
+              <tr>
+                <th scope="col">Indicateur</th>
+                {options.map(option => <th key={option.key} scope="col">{option.title}{option.detail && <span>{option.detail}</span>}</th>)}
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      </div>}
+            </thead>
+            <tbody className="future-results">
+              <tr>
+                <th scope="row">Futurs sans saturation<span>Occupation inférieure à 100 % à chaque minute projetée</span></th>
+                {options.map(({ key }) => <td key={key}>
+                  <SaturationResult withoutSaturation={comparison.simulatedFutures.withoutSaturation[key]}
+                    count={comparison.simulatedFutures.count} />
+                </td>)}
+              </tr>
+            </tbody>
+            <tbody>
+              <tr className="comparison-detail-heading"><th scope="rowgroup" colSpan={4}>Indicateurs pour la trajectoire de démonstration</th></tr>
+              {metrics.map(({ key, label, unit }) => (
+                <tr key={key}>
+                  <th scope="row">{label}</th>
+                  {options.map(option => <td key={option.key}>
+                    <MetricValue value={option.result[key]} unit={unit}
+                      reference={option.key === 'reference' ? undefined : comparison.reference[key]} />
+                  </td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </>}
     </section>
   );
 }

@@ -14,7 +14,7 @@ npm run dev
 ```
 
 1. Dans **Préparer le service**, choisis les lits ouverts, les médecins en poste et la cadence des transferts. Pour reproduire les résultats ci-dessous, clique sur **Utiliser les valeurs de démo**, règle la vitesse sur **×240** et clique sur **Lancer la simulation**. Le service démarre à 08:00 et une seconde réelle représente quatre minutes simulées à cette vitesse.
-2. Mets la simulation en pause pendant quelques secondes. L’heure et le plan doivent rester figés. Sélectionne un lit pour voir le patient présent et l’heure de début de son état. Clique sur **Reprendre** pour suivre les nouveaux mouvements.
+2. Mets la simulation en pause pendant quelques secondes. L’heure et le plan doivent rester figés. Sélectionne un lit pour voir son état dans le bandeau en haut du plan. Clique sur **Reprendre** pour suivre les nouveaux mouvements. Le bandeau suit l’état du lit sélectionné pendant la simulation.
 3. Vérifie le journal des alertes. Le premier seuil de **75 %** apparaît à **08:23** avec **6 lits sur 8** occupés. Le premier seuil de **100 %** apparaît à **09:06** avec **8 lits sur 8** occupés.
 4. Clique sur **Arrêter**. Tu peux revoir la dernière simulation ou en lancer une nouvelle à 08:00. Le formulaire reprend tes réglages.
 
@@ -28,7 +28,7 @@ Le plan est schématique. Chaque box affiche un lit attribué par le moteur. Un 
 
 1. À l’accueil, choisis un des trois cas en pause. Pendant une simulation libre, **Comparer les options** fige le service à la minute en cours.
 2. Choisis le délai du créneau de transfert supplémentaire (1, 15, 30 ou 45 minutes), puis clique sur une action. Le choix sert à comparer les résultats. **Reprendre** continue la simulation d’origine.
-3. Observe les deux files. Pour chaque action, TWIN compte les scénarios où le temps cumulé baisse, reste identique ou augmente par rapport à l’organisation actuelle. La médiane porte sur les 50 écarts calculés par paire. La synthèse privilégie la file avant consultation, sauf si elle est vide et que des patients attendent un transfert.
+3. Observe les deux files. Pour chaque action, TWIN compte les scénarios où le temps cumulé baisse, reste identique ou augmente par rapport à l’organisation actuelle. La médiane porte sur les 50 écarts calculés par paire. La synthèse privilégie la file avant consultation, sauf si elle est vide et que des patients attendent un transfert. Sur mobile, une carte par option présente la part des futurs sans saturation et les indicateurs de la trajectoire de démonstration.
 4. Clique sur **Revoir les choix** pour changer le délai et sélectionner une action. **Arrêter** permet d’essayer un autre cas. Le chat peut aussi lancer un comparatif avec le créneau fixé à la minute suivante.
 
 Le renfort prend des consultations pendant 30 minutes dès la minute suivante et termine celle qui est en cours à son départ. Le transfert offre une place en plus, même si un créneau habituel tombe à la même minute. La place expire si personne ne peut être transféré.
@@ -63,7 +63,7 @@ npm run typecheck
 npm run build
 ```
 
-Pour lancer les trois parcours automatisés dans Chromium, installe le navigateur une première fois avec `npx playwright install chromium --only-shell`, puis exécute `npm run test:e2e`. Les tests lancent leur propre serveur local et vérifient les résultats du comparatif pour une saturation des lits et une file liée à la disponibilité des médecins.
+Pour lancer les parcours automatisés dans Chromium, installe le navigateur une première fois avec `npx playwright install chromium --only-shell`, puis exécute `npm run test:e2e`. Les tests lancent leur propre serveur local pour vérifier le comparatif, son affichage mobile et la sélection d’un lit dans un service de 64 lits.
 
 ## Démonstration de soutenance
 

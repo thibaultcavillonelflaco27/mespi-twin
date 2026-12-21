@@ -12,15 +12,15 @@ const labels: Record<AvatarExpression, string> = {
   saturation: 'Saturation',
 };
 
-const launcherSize = 84;
 const edge = 14;
 const gap = 10;
 
 type Point = { x: number; y: number };
-type Viewport = { width: number; height: number };
+type Viewport = { width: number; height: number; launcherSize: number };
 
 function viewportSize(): Viewport {
-  return { width: window.innerWidth, height: window.visualViewport?.height ?? window.innerHeight };
+  const width = window.innerWidth;
+  return { width, height: window.visualViewport?.height ?? window.innerHeight, launcherSize: width <= 700 ? 56 : 84 };
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -29,12 +29,12 @@ function clamp(value: number, min: number, max: number) {
 
 function clampLauncher(point: Point, viewport: Viewport): Point {
   return {
-    x: clamp(point.x, edge, viewport.width - edge - launcherSize),
-    y: clamp(point.y, edge, viewport.height - edge - launcherSize),
+    x: clamp(point.x, edge, viewport.width - edge - viewport.launcherSize),
+    y: clamp(point.y, edge, viewport.height - edge - viewport.launcherSize),
   };
 }
 
-function placePanel(point: Point, { width, height }: Viewport) {
+function placePanel(point: Point, { width, height, launcherSize }: Viewport) {
   const panelWidth = Math.min(440, width - 2 * edge);
   const panelHeight = Math.min(515, height - 2 * edge);
   const left = point.x - gap - panelWidth;
@@ -188,7 +188,8 @@ export function AvatarChat({ avatar, voiceExpression, baselineHour, run, connect
   return (
     <>
       <button ref={launcher} type="button" className={`avatar-launcher avatar-${expression}${dragging ? ' avatar-dragging' : ''}`}
-        style={{ left: origin.x, top: origin.y }} aria-expanded={open} aria-controls={open ? 'avatar-chat' : undefined}
+        style={{ left: origin.x, top: origin.y, width: viewport.launcherSize, height: viewport.launcherSize }}
+        aria-expanded={open} aria-controls={open ? 'avatar-chat' : undefined}
         aria-label={open ? 'Fermer la conversation' : unread ? 'Ouvrir la conversation, nouveaux messages' : 'Ouvrir la conversation'}
         title="Cliquer pour ouvrir ou fermer. Faire glisser pour déplacer."
         onPointerDown={beginDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}

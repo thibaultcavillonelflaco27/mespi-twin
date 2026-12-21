@@ -38,7 +38,7 @@ function BedBox({ bed, selected, onSelect }: { bed: BedPosition; selected: boole
   const { occupant } = bed;
   const label = occupant?.phase === 'boarding' ? 'Attente transfert' : occupant ? 'Consultation' : 'Disponible';
   return (
-    <button className={`bed-box box-${occupant?.phase ?? 'free'}`} type="button" aria-pressed={selected}
+    <button className={`bed-box box-${occupant?.phase ?? 'free'}`} type="button" aria-pressed={selected} aria-controls="map-inspection"
       aria-label={`${bedLabel(bed.id)}, ${label}${occupant ? `, patient ${occupant.id}` : ''}`} onClick={onSelect}>
       <span className="box-number">{bedLabel(bed.id)}</span>
       <span className="box-equipment" aria-hidden="true"><span className="bed-drawing"><i /><b /></span><span className="bedside-monitor" /></span>
@@ -139,7 +139,11 @@ export function ServiceMap({ state }: { state: SessionState }) {
 
   function renderBeds(beds: BedPosition[]) {
     return beds.map(bed => <BedBox key={bed.id} bed={bed} selected={selectedBed?.id === bed.id}
-      onSelect={() => setSelection({ kind: 'bed', id: bed.id })} />);
+      onSelect={() => select({ kind: 'bed', id: bed.id })} />);
+  }
+
+  function select(next: Selection) {
+    setSelection(previous => previous?.kind === next.kind && previous.id === next.id ? null : next);
   }
 
   return (
@@ -149,6 +153,10 @@ export function ServiceMap({ state }: { state: SessionState }) {
         {onAlert ? <span className={`map-alert ${full ? 'danger' : 'warning'}`}><i />{full ? 'Saturation des lits' : 'Occupation ≥ 75 %'}</span>
           : <span>Vue schématique</span>}
       </header>
+      <div className={`map-inspection${selection ? ' is-selected' : ''}`} id="map-inspection" role="status">
+        <BedSingle size={17} aria-hidden="true" />
+        <SelectionDetails state={state} selection={selection} />
+      </div>
       <div className="floor" ref={mapRef}>
         <div className="map-entrance" ref={entranceRef}><ArrowDownRight size={17} aria-hidden="true" /> Entrée et tri</div>
         <section className="map-waiting" aria-labelledby="waiting-room">
@@ -157,7 +165,7 @@ export function ServiceMap({ state }: { state: SessionState }) {
             {positions.waiting.slice(0, 8).map(patient => <button key={patient.id} type="button" data-patient-marker={patient.id} data-zone="waiting"
               className={`waiting-patient patient-${patient.severity}`} aria-label={markerLabel(patient)}
               aria-pressed={selection?.kind === 'patient' && selection.id === patient.id}
-              onClick={() => setSelection({ kind: 'patient', id: patient.id })}>
+              aria-controls="map-inspection" onClick={() => select({ kind: 'patient', id: patient.id })}>
               <UserRound size={13} aria-hidden="true" />{patient.id}
             </button>)}
             {positions.waiting.length > 8 && <span className="waiting-overflow">+{positions.waiting.length - 8}</span>}
@@ -179,7 +187,6 @@ export function ServiceMap({ state }: { state: SessionState }) {
           <li><i className="mark-free" />Disponible</li><li><i className="mark-consultation" />En consultation</li>
           <li><i className="mark-boarding" />En attente de transfert</li>
         </ul>
-        <div className="map-inspection"><BedSingle size={17} aria-hidden="true" /><SelectionDetails state={state} selection={selection} /></div>
       </div>
     </section>
   );
