@@ -27,10 +27,13 @@ Le plan est schématique. Chaque box affiche un lit attribué par le moteur. Un 
 ## Rejouer une journée et essayer une décision
 
 1. Depuis l’accueil, clique sur **Rejouer une journée synthétique**. La journée couvre 24 heures à partir de 08:00. Tu peux reprendre la lecture, avancer par minute ou saisir une heure dans **Aller à** et cliquer sur **Afficher cette heure**.
-2. À **09:06**, choisis **Obtenir un transfert** avec un délai de 1 minute. Clique sur **Avancer d’une minute**. À 09:07, le lit 01 est libéré pour le transfert du patient P8.
-3. Clique sur **Revenir à 09:06**. Le lit 01 est de nouveau occupé par P8. Essaie **Ajouter un médecin** et avance d’une minute. Le service compte 3 médecins disponibles sur 7, tandis que le lit 01 reste occupé.
+2. À **09:06**, choisis **Demander un transfert** avec un délai de 1 minute. Clique sur **Avancer d’une minute**. À 09:07, P8 est transféré et libère le lit 07.
+3. Clique sur **Revenir à 09:06**. Le lit 07 est de nouveau occupé par P8. Essaie **Ajouter un médecin** et avance d’une minute. Le service compte 2 médecins disponibles sur 7, tandis que le lit 07 reste occupé.
+4. À **10:20**, teste un autre créneau à 1 minute. L’hospitalisation est complète et le créneau de 10:21 ne déclenche aucun transfert. Les patients concernés gardent leur lit aux urgences.
 
 Les essais repartent du même état et utilisent les mêmes arrivées. Chaque essai s’arrête après une heure simulée ou à la fin de la journée si elle intervient avant.
+
+La journée synthétique comprend un tri infirmier avant la consultation. Certains patients gardent leur lit pendant l’attente des résultats, puis un médecin les examine avant de décider de la suite. Les effectifs changent à **08:00**, **14:00** et **22:00**. Les prises en charge entamées continuent pendant la relève. L’hospitalisation dispose d’un ensemble de quatre places, occupées jusqu’à des sorties simulées. Les durées, effectifs et capacités sont des hypothèses de démonstration.
 
 ## Tester la comparaison
 

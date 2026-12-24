@@ -1,6 +1,7 @@
 import { generatePatientArrivals, type ArrivalInterval } from './patient-arrivals.ts';
 import { createSimulation, type DoctorReinforcement, type PatientArrival, type Simulation, type SimulationSnapshot } from './simulation.ts';
 import { demoServiceParameters, exercises, isServiceParameters, replayDayMinutes } from './simulation-protocol.ts';
+import { syntheticWorkflow, withSyntheticCare } from './synthetic-workflow.ts';
 import type {
   ComparisonState, Decision, WaitEffect, OccupancyAlert, OccupancyForecast, PatientEvent, ScenarioResult, ServiceParameters, SessionCommand, SessionState, SessionStatus, Speed,
 } from './simulation-protocol.ts';
@@ -45,17 +46,19 @@ function* transferSlots(transferInterval: number, extraMinute?: number) {
 }
 
 function createEngine({ beds, doctors, transferInterval }: ServiceParameters,
-  options: { extraTransferMinute?: number; doctorReinforcement?: DoctorReinforcement; arrivals?: Iterable<PatientArrival> } = {}) {
+  options: { extraTransferMinute?: number; doctorReinforcement?: DoctorReinforcement; arrivals?: Iterable<PatientArrival>; detailed?: boolean } = {}) {
+  const arrivals = options.arrivals ?? generatePatientArrivals(demoSeed, demoArrivalInterval);
   return createSimulation({
     beds, doctors,
-    arrivals: options.arrivals ?? generatePatientArrivals(demoSeed, demoArrivalInterval),
+    arrivals: options.detailed ? withSyntheticCare(arrivals) : arrivals,
     transferSlots: transferSlots(transferInterval, options.extraTransferMinute),
     doctorReinforcement: options.doctorReinforcement,
+    workflow: options.detailed ? syntheticWorkflow(doctors) : undefined,
   });
 }
 
 function createRun(id: number, parameters: ServiceParameters, replay?: Run['replay']): Run {
-  const engine = createEngine(parameters, replay?.branch);
+  const engine = createEngine(parameters, { ...replay?.branch, detailed: !!replay });
   return {
     id, parameters: { ...parameters }, engine, snapshot: engine.getSnapshot(), status: 'ready', elapsedMs: 0,
     alerts: [], activity: [], comparison: null, replay,
@@ -73,7 +76,7 @@ function forecastOccupancy(run: Run): SessionState['forecast'] {
 
   const reaching = { 75: 0, 100: 0 };
   for (const arrivals of sampleFutureArrivals(minute, endMinute)) {
-    const engine = createEngine(run.parameters, { ...run.replay?.branch, arrivals });
+    const engine = createEngine(run.parameters, { ...run.replay?.branch, arrivals, detailed: !!run.replay });
     const { threshold } = projectFuture(engine, run.parameters.beds, minute, endMinute);
     if (threshold >= 75) reaching[75] += 1;
     if (threshold === 100) reaching[100] += 1;
@@ -243,7 +246,8 @@ export function createSession(now = () => performance.now()) {
     const { extraTransferMinute, doctorReinforcement } = run.replay?.branch ?? {};
     const reinforcementActive = doctorReinforcement && snapshot.minute >= doctorReinforcement.startMinute
       && snapshot.minute < doctorReinforcement.endMinute;
-    const onDuty = Math.max(doctors + Number(!!reinforcementActive), snapshot.doctorsAvailable + snapshot.beds.inConsultation);
+    const scheduledDoctors = snapshot.workflow?.doctorsOnDuty ?? doctors;
+    const onDuty = Math.max(scheduledDoctors + Number(!!reinforcementActive), snapshot.doctorsAvailable + snapshot.beds.inConsultation);
     const regularTransfer = (Math.floor(snapshot.minute / transferInterval) + 1) * transferInterval;
     return {
       run: id, status, speed, elapsedSeconds: Math.floor(elapsedMs / 1_000), baselineHour,

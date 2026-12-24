@@ -1,7 +1,7 @@
-import type { SessionState } from './simulation-protocol.ts';
+import { patientEventLabels, type SessionState } from './simulation-protocol.ts';
 import { formatTime } from './simulation-time.ts';
 
-export const intents = ['situation', 'waiting', 'delay', 'boarding', 'beds', 'available-beds', 'consultations', 'doctors', 'transfers', 'activity', 'comparison', 'proposal', 'unknown'] as const;
+export const intents = ['situation', 'waiting', 'delay', 'boarding', 'beds', 'available-beds', 'consultations', 'doctors', 'transfers', 'activity', 'comparison', 'proposal', 'triage', 'test-results', 'hospital-capacity', 'unknown'] as const;
 export type Intent = (typeof intents)[number];
 export type AvatarSubject = Intent | { kind: 'bed'; id: number } | { kind: 'patient'; id: string };
 
@@ -15,6 +15,9 @@ export function localIntent(text: string): AvatarSubject {
   const patient = /\bp\s*(\d+)\b|\bpatient\s+(?:(?:n|no|numero)\s+)?(\d+)\b/.exec(text);
   if (patient) return { kind: 'patient', id: `P${Number(patient[1] ?? patient[2])}` };
   if (/\b(propos\w*|essay\w*|test\w*|ajout\w*|augment\w*|acceler\w*)\b.*\b(variante|comparatif|renfort|creneaux?|transferts?)\b/.test(text)) return 'proposal';
+  if (/\b(hospitalisation|aval)\b/.test(text) && /\b(places?|lits?|plein\w*|complet\w*|capacite|disponibles?)\b/.test(text)) return 'hospital-capacity';
+  if (/\b(attent\w*|examens?|analyses?|patients?)\b.*\bresultats?\b|\bresultats?\b.*\b(prets?|disponibles?|attent\w*)\b/.test(text)) return 'test-results';
+  if (/\b(tri|infirmi\w*)\b/.test(text)) return 'triage';
   if (/\b(compar\w*|bilan|bilans|resultat|resultats|variante)\b/.test(text)) return 'comparison';
   if (/\bboarding\b|\battente (d un|de) transfert\b|adm(?:is|ises) .*attend/.test(text)) return 'boarding';
   if (/\b(delais?|combien de temps|depuis combien de temps|plus longtemps)\b/.test(text)
@@ -47,10 +50,11 @@ function bedLabel(id: number) {
 
 export function explainState(intent: AvatarSubject, state: SessionState) {
   const { snapshot, baselineHour, capacity, comparison } = state;
-  const { beds, waiting, doctorsAvailable, positions } = snapshot;
+  const { beds, waiting, doctorsAvailable, positions, workflow } = snapshot;
   const clock = (minute: number) => formatTime(minute * 60, baselineHour);
   const occupied = capacity.beds - beds.available;
-  const occupancy = `Lits occupés : ${occupied} sur ${capacity.beds}. En consultation : ${beds.inConsultation}. En attente de transfert : ${beds.boarding}. Lits libres : ${beds.available}.`;
+  const results = workflow ? ` Lits occupés en attendant les résultats ou leur lecture : ${workflow.awaitingResults + workflow.awaitingReview}.` : '';
+  const occupancy = `Lits occupés : ${occupied} sur ${capacity.beds}. En consultation : ${beds.inConsultation}.${results} En attente de transfert : ${beds.boarding}. Lits libres : ${beds.available}.`;
   const waitingText = `File avant consultation : ${waitingCount(state)}. Critiques : ${waiting.critical}, urgents : ${waiting.urgent}, standards : ${waiting.standard}.`;
   const doctorText = `Médecins disponibles : ${doctorsAvailable} sur ${capacity.doctors}.`;
 
@@ -59,11 +63,18 @@ export function explainState(intent: AvatarSubject, state: SessionState) {
       const bed = positions.beds.find(position => position.id === intent.id);
       if (!bed) return `Le ${bedLabel(intent.id)} ne figure pas sur le plan. Le service compte ${capacity.beds} lits numérotés de 01 à ${String(capacity.beds).padStart(2, '0')}.`;
       if (!bed.occupant) return `Le ${bedLabel(bed.id)} est libre à ${clock(snapshot.minute)}.`;
-      const phase = bed.occupant.phase === 'consultation' ? 'en consultation' : 'en attente de transfert';
+      const phase = {
+        consultation: 'en consultation', boarding: 'en attente de transfert',
+        results: 'en attente de résultats', 'review-wait': 'en attente qu’un médecin examine ses résultats',
+      }[bed.occupant.phase];
       return `Le patient ${bed.occupant.id} occupe le ${bedLabel(bed.id)}. Il est ${phase} depuis ${clock(bed.occupant.sinceMinute)}.`;
     }
     const bed = positions.beds.find(position => position.occupant?.id === intent.id);
     if (bed) return explainState({ kind: 'bed', id: bed.id }, state);
+    const inTriage = workflow?.inTriage.find(patient => patient.id === intent.id);
+    if (inTriage) return `Le patient ${intent.id} est en cours de tri depuis ${clock(inTriage.sinceMinute)}.`;
+    const awaitingTriage = workflow?.awaitingTriage.find(patient => patient.id === intent.id);
+    if (awaitingTriage) return `Le patient ${intent.id} attend le tri depuis ${clock(awaitingTriage.sinceMinute)}.`;
     const queued = positions.waiting.find(patient => patient.id === intent.id);
     if (queued) {
       const reasons = [];
@@ -80,6 +91,15 @@ export function explainState(intent: AvatarSubject, state: SessionState) {
   }
 
   switch (intent) {
+    case 'triage':
+      return workflow ? `Au tri, ${workflow.awaitingTriage.length} patient(s) attendent et ${workflow.inTriage.length} sont pris en charge. ${workflow.nursesAvailable} infirmier(s) disponible(s) sur ${workflow.nursesOnDuty}.`
+        : `${waitingText} Le tri est représenté en une seule étape dans ce mode.`;
+    case 'test-results':
+      return workflow ? `${workflow.awaitingResults} patient(s) attendent des résultats et ${workflow.awaitingReview} attendent qu’un médecin les examine. Ils gardent leur lit pendant cette attente.`
+        : 'L’attente des résultats est visible dans la relecture de la journée synthétique.';
+    case 'hospital-capacity':
+      return workflow ? `Places libres en hospitalisation : ${workflow.hospital.available} sur ${workflow.hospital.capacity}. Un transfert exige une place libre et un créneau.`
+        : 'Le nombre de places libres en hospitalisation est visible dans la relecture de la journée synthétique.';
     case 'situation': {
       const observation = beds.available === 0 && doctorsAvailable > 0
         ? 'Tous les lits sont occupés. Une consultation supplémentaire nécessite qu’un lit se libère.'
@@ -99,7 +119,8 @@ export function explainState(intent: AvatarSubject, state: SessionState) {
     case 'boarding': {
       const current = snapshot.positions.beds.reduce((sum, { occupant }) =>
         occupant?.phase === 'boarding' ? sum + snapshot.minute - occupant.sinceMinute : sum, 0);
-      return `Patients en attente d’un transfert : ${beds.boarding}. Ils gardent leur lit aux urgences et cumulent ${current} min d’attente. Depuis le début, transferts déjà effectués compris, le total est de ${snapshot.metrics.boardingMinutes} min.`;
+      const hospital = workflow && workflow.hospital.available === 0 ? ' Aucune place en hospitalisation n’est libre actuellement.' : '';
+      return `Patients en attente d’un transfert : ${beds.boarding}. Ils gardent leur lit aux urgences et cumulent ${current} min d’attente. Depuis le début, transferts déjà effectués compris, le total est de ${snapshot.metrics.boardingMinutes} min.${hospital}`;
     }
     case 'beds':
       return occupancy;
@@ -119,12 +140,8 @@ export function explainState(intent: AvatarSubject, state: SessionState) {
     case 'activity': {
       const latest = state.activity[0];
       if (!latest) return 'Le fil du service est encore vide. Les mouvements apparaissent au démarrage de la simulation.';
-      const labels = {
-        arrival: 'Arrivée au tri', redirect: 'Réorientation', 'consultation-start': 'Début de consultation',
-        admission: 'Admission et mise en attente de transfert', discharge: 'Sortie du service', transfer: 'Transfert en hospitalisation',
-      };
       const bed = 'bedId' in latest ? `, lit ${latest.bedId}` : '';
-      return `Dernier mouvement à ${formatTime(latest.minute * 60, baselineHour)} : ${labels[latest.type].toLowerCase()} du patient ${latest.patientId}${bed}.`;
+      return `Dernier mouvement à ${formatTime(latest.minute * 60, baselineHour)} : ${patientEventLabels[latest.type].toLowerCase()} du patient ${latest.patientId}${bed}.`;
     }
     case 'comparison': {
       if (state.replay) return 'Observe les lits, les files et les derniers mouvements sur le plan. Reviens à l’heure de départ de l’essai pour voir ce qu’une autre décision change.';

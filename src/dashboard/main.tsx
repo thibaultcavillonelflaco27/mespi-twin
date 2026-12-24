@@ -203,11 +203,13 @@ function ReplayControls({ state, disabled, send }: {
   return (
     <section className="panel replay-panel" aria-labelledby="replay-title">
       <header>
-        <h2 id="replay-title" tabIndex={-1}>{branch ? decisionLabels[branch.decision] : 'Relecture de la journée synthétique'}</h2>
+        <h2 id="replay-title" tabIndex={-1}>
+          {branch?.decision === 'variant' ? 'Transfert demandé' : branch ? decisionLabels[branch.decision] : 'Relecture de la journée synthétique'}
+        </h2>
         <p>{branch
           ? `Essai de ${time(branch.startMinute)} à ${time(endMinute)}.`
           : `De ${time(0)} à ${time(endMinute)}. Mets en pause pour essayer une décision à l’heure affichée.`}</p>
-        {branch?.extraTransferMinute !== undefined && <p>Transfert supplémentaire à {time(branch.extraTransferMinute)}.</p>}
+        {branch?.extraTransferMinute !== undefined && <p>Créneau supplémentaire à {time(branch.extraTransferMinute)}.</p>}
         {branch?.doctorReinforcement && <p>Renfort de {time(branch.doctorReinforcement.startMinute)} à {time(branch.doctorReinforcement.endMinute)}.</p>}
       </header>
       {branch ? <progress className="replay-progress" max={endMinute - branch.startMinute}
@@ -242,7 +244,7 @@ function ReplayControls({ state, disabled, send }: {
 }
 
 function Situation({ state }: { state: SessionState }) {
-  const { beds, doctorsAvailable, waiting } = state.snapshot;
+  const { beds, doctorsAvailable, waiting, workflow } = state.snapshot;
   const occupied = state.capacity.beds - beds.available;
   const rate = Math.round(100 * occupied / state.capacity.beds);
   const rows = [
@@ -266,6 +268,20 @@ function Situation({ state }: { state: SessionState }) {
         <div><dt>Standard</dt><dd>{waiting.standard}</dd></div>
       </dl>
       <p className="transfer-cadence">Un créneau de transfert toutes les {state.transferInterval} min</p>
+      {workflow && <div className="workflow-status">
+        <dl className="situation-rows">
+          <div><dt>Infirmiers de tri disponibles</dt><dd>{workflow.nursesAvailable}/{workflow.nursesOnDuty}</dd></div>
+          <div><dt>En attente de résultats</dt><dd>{workflow.awaitingResults}</dd></div>
+          <div><dt>Résultats à examiner</dt><dd>{workflow.awaitingReview}</dd></div>
+          <div><dt>Places libres en hospitalisation</dt><dd>{workflow.hospital.available}/{workflow.hospital.capacity}</dd></div>
+        </dl>
+        {workflow.nextShift && <p>Relève à {formatTime(workflow.nextShift.minute * 60, state.baselineHour)} · {workflow.nextShift.doctors} médecins · {workflow.nextShift.nurses} au tri</p>}
+        {beds.boarding > 0 && workflow.hospital.available === 0 && (
+          <p className="capacity-note"><CircleAlert size={16} aria-hidden="true" />
+            <span>Hospitalisation complète. Un créneau de transfert seul ne libère aucun lit.</span>
+          </p>
+        )}
+      </div>}
       {beds.available === 0 && doctorsAvailable > 0 && beds.boarding > 0 && (
         <p className="capacity-note"><CircleAlert size={16} aria-hidden="true" /><span>Des médecins sont libres, mais tous les lits sont occupés. Les patients en attente de transfert en occupent {beds.boarding}.</span></p>
       )}

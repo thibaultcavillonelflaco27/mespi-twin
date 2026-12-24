@@ -51,6 +51,19 @@ export interface OccupancyForecast {
   reaching: Record<75 | 100, number>;
 }
 export type PatientEvent = Exclude<SimulationEvent, OccupancyAlert>;
+export const patientEventLabels: Record<PatientEvent['type'], string> = {
+  arrival: 'Arrivée au tri',
+  'triage-start': 'Début du tri',
+  'triage-end': 'Fin du tri',
+  redirect: 'Réorientation',
+  'consultation-start': 'Début de consultation',
+  'results-wait': 'Attente des résultats',
+  'results-ready': 'Résultats disponibles',
+  'results-review': 'Lecture des résultats',
+  admission: 'Attente de transfert',
+  discharge: 'Sortie du service',
+  transfer: 'Transfert en hospitalisation',
+};
 export type ScenarioResult = SimulationSnapshot['metrics'] & { saturatedMinutes: number };
 
 export interface ComparisonState {

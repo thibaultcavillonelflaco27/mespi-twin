@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDownRight, ArrowRight, ArrowUpRight, BedSingle, DoorOpen, Footprints, Hospital, Map as MapIcon, UserRound } from 'lucide-react';
 import type { BedPosition, PatientPosition, Severity } from '../simulation.ts';
-import type { PatientEvent, SessionState } from '../simulation-protocol.ts';
+import { patientEventLabels as eventLabels, type PatientEvent, type SessionState } from '../simulation-protocol.ts';
 import { formatTime } from '../simulation-time.ts';
 
 const severityLabels: Record<Severity, string> = { critical: 'Critique', urgent: 'Urgent', standard: 'Standard' };
@@ -16,13 +16,11 @@ function markerLabel(patient: PatientPosition) {
   return `Patient ${patient.id} · ${severityLabels[patient.severity]}`;
 }
 
-const eventLabels: Record<PatientEvent['type'], string> = {
-  arrival: 'Arrivée au tri',
-  redirect: 'Réorientation',
-  'consultation-start': 'Début de consultation',
-  admission: 'Attente de transfert',
-  discharge: 'Sortie du service',
-  transfer: 'Transfert en hospitalisation',
+const phaseLabels = {
+  consultation: 'En consultation',
+  results: 'En attente de résultats',
+  'review-wait': 'Résultats à examiner',
+  boarding: 'En attente de transfert',
 };
 
 function mapPoint(element: HTMLElement, map: HTMLElement) {
@@ -36,7 +34,8 @@ function mapPoint(element: HTMLElement, map: HTMLElement) {
 
 function BedBox({ bed, selected, onSelect }: { bed: BedPosition; selected: boolean; onSelect: () => void }) {
   const { occupant } = bed;
-  const label = occupant?.phase === 'boarding' ? 'Attente transfert' : occupant ? 'Consultation' : 'Disponible';
+  const label = occupant?.phase === 'boarding' ? 'Attente transfert'
+    : occupant?.phase === 'consultation' ? 'Consultation' : occupant ? phaseLabels[occupant.phase] : 'Disponible';
   return (
     <button className={`bed-box box-${occupant?.phase ?? 'free'}`} type="button" aria-pressed={selected} aria-controls="map-inspection"
       aria-label={`${bedLabel(bed.id)}, ${label}${occupant ? `, patient ${occupant.id}` : ''}`} onClick={onSelect}>
@@ -48,12 +47,13 @@ function BedBox({ bed, selected, onSelect }: { bed: BedPosition; selected: boole
   );
 }
 
-function Exit({ title, Icon, event, baselineHour }: {
-  title: string; Icon: typeof Hospital; event?: PatientEvent; baselineHour: number;
+function Exit({ title, Icon, event, baselineHour, places }: {
+  title: string; Icon: typeof Hospital; event?: PatientEvent; baselineHour: number; places?: string;
 }) {
   return (
     <div className="map-exit">
       <Icon aria-hidden="true" size={19} /><strong>{title}</strong>
+      {places && <span className="hospital-places">{places}</span>}
       {event ? <span className="exit-patient" data-patient-marker={event.patientId} data-zone="exit">
         {event.patientId} <time>{formatTime(event.minute * 60, baselineHour)}</time>
       </span> : <span className="exit-empty">Aucun passage</span>}
@@ -63,17 +63,20 @@ function Exit({ title, Icon, event, baselineHour }: {
 
 function SelectionDetails({ state, selection }: { state: SessionState; selection: Selection | null }) {
   if (!selection) return <p>Sélectionne un lit ou un patient pour suivre son état.</p>;
-  const { positions } = state.snapshot;
+  const { positions, workflow } = state.snapshot;
   const bed = positions.beds.find(item => selection.kind === 'bed' ? item.id === selection.id : item.occupant?.id === selection.id);
   const label = selection.kind === 'bed' ? bedLabel(selection.id) : `Patient ${selection.id}`;
-  const patient = bed?.occupant ?? positions.waiting.find(item => item.id === selection.id);
+  const inTriage = workflow?.inTriage.find(item => item.id === selection.id);
+  const awaitingTriage = workflow?.awaitingTriage.find(item => item.id === selection.id);
+  const patient = bed?.occupant ?? positions.waiting.find(item => item.id === selection.id) ?? inTriage ?? awaitingTriage;
   const event = selection.kind === 'patient' ? state.activity.find(item => item.patientId === selection.id) : undefined;
   let detail = 'Disponible';
 
   if (patient) {
     const phase = bed?.occupant?.phase;
-    const status = phase === 'boarding' ? 'En attente de transfert' : phase === 'consultation' ? 'En consultation' : 'En salle d’attente';
-    detail = `${status} depuis ${formatTime(patient.sinceMinute * 60, state.baselineHour)} · ${markerLabel(patient)}`;
+    const status = phase ? phaseLabels[phase] : inTriage ? 'En cours de tri' : awaitingTriage ? 'En attente de tri' : 'En salle d’attente';
+    const identity = inTriage || awaitingTriage ? `Patient ${patient.id}` : markerLabel(patient);
+    detail = `${status} depuis ${formatTime(patient.sinceMinute * 60, state.baselineHour)} · ${identity}`;
   } else if (selection.kind === 'patient') {
     detail = event ? `${eventLabels[event.type]} à ${formatTime(event.minute * 60, state.baselineHour)}` : 'Hors des zones affichées';
   }
@@ -82,7 +85,7 @@ function SelectionDetails({ state, selection }: { state: SessionState; selection
 }
 
 export function ServiceMap({ state }: { state: SessionState }) {
-  const { positions, minute } = state.snapshot;
+  const { positions, minute, workflow } = state.snapshot;
   const [selection, setSelection] = useState<Selection | null>(null);
   const mapRef = useRef<HTMLDivElement>(null);
   const entranceRef = useRef<HTMLDivElement>(null);
@@ -146,6 +149,19 @@ export function ServiceMap({ state }: { state: SessionState }) {
     setSelection(previous => previous?.kind === next.kind && previous.id === next.id ? null : next);
   }
 
+  function patientMarkers(patients: PatientPosition[], zone: 'waiting' | 'triage') {
+    return <div className="waiting-patients">
+      {patients.slice(0, 8).map(patient => <button key={patient.id} type="button" data-patient-marker={patient.id} data-zone={zone}
+        className={`waiting-patient${zone === 'waiting' ? ` patient-${patient.severity}` : ''}`}
+        aria-label={zone === 'waiting' ? markerLabel(patient) : `Patient ${patient.id}`}
+        aria-pressed={selection?.kind === 'patient' && selection.id === patient.id}
+        aria-controls="map-inspection" onClick={() => select({ kind: 'patient', id: patient.id })}>
+        <UserRound size={13} aria-hidden="true" />{patient.id}
+      </button>)}
+      {patients.length > 8 && <span className="waiting-overflow">+{patients.length - 8}</span>}
+    </div>;
+  }
+
   return (
     <section className="spatial-panel" aria-labelledby="map-title">
       <header className="spatial-heading">
@@ -158,18 +174,15 @@ export function ServiceMap({ state }: { state: SessionState }) {
         <SelectionDetails state={state} selection={selection} />
       </div>
       <div className="floor" ref={mapRef}>
-        <div className="map-entrance" ref={entranceRef}><ArrowDownRight size={17} aria-hidden="true" /> Entrée et tri</div>
+        <div className="map-entrance" ref={entranceRef}><ArrowDownRight size={17} aria-hidden="true" /> {workflow ? 'Entrée' : 'Entrée et tri'}</div>
         <section className="map-waiting" aria-labelledby="waiting-room">
+          {workflow && <section className="map-triage" aria-labelledby="triage-room">
+            <div className="room-heading"><h3 id="triage-room">Tri infirmier</h3></div>
+            <p>{workflow.inTriage.length} en cours · {workflow.awaitingTriage.length} en attente</p>
+            {patientMarkers([...workflow.inTriage, ...workflow.awaitingTriage], 'triage')}
+          </section>}
           <div className="room-heading"><h3 id="waiting-room">Salle d’attente</h3><span>{positions.waiting.length}</span></div>
-          {positions.waiting.length ? <div className="waiting-patients">
-            {positions.waiting.slice(0, 8).map(patient => <button key={patient.id} type="button" data-patient-marker={patient.id} data-zone="waiting"
-              className={`waiting-patient patient-${patient.severity}`} aria-label={markerLabel(patient)}
-              aria-pressed={selection?.kind === 'patient' && selection.id === patient.id}
-              aria-controls="map-inspection" onClick={() => select({ kind: 'patient', id: patient.id })}>
-              <UserRound size={13} aria-hidden="true" />{patient.id}
-            </button>)}
-            {positions.waiting.length > 8 && <span className="waiting-overflow">+{positions.waiting.length - 8}</span>}
-          </div> : <p>Aucun patient</p>}
+          {positions.waiting.length ? patientMarkers(positions.waiting, 'waiting') : <p>Aucun patient</p>}
           <div className="waiting-benches" aria-hidden="true"><i /><i /></div>
         </section>
         <h3 className="consultation-heading">Boxes de consultation</h3>
@@ -178,13 +191,15 @@ export function ServiceMap({ state }: { state: SessionState }) {
         <div className="box-row south" aria-label="Boxes, rangée sud">{renderBeds(positions.beds.slice(split))}</div>
         <section className="map-exits" aria-label="Sorties du service">
           <div className="exit-heading"><ArrowUpRight size={15} aria-hidden="true" /> Sorties</div>
-          <Exit title="Hospitalisation" Icon={Hospital} event={recentTransfer} baselineHour={state.baselineHour} />
+          <Exit title="Hospitalisation" Icon={Hospital} event={recentTransfer} baselineHour={state.baselineHour}
+            places={workflow && `${workflow.hospital.available} / ${workflow.hospital.capacity} places libres`} />
           <Exit title="Sortie et réorientation" Icon={DoorOpen} event={recentExit} baselineHour={state.baselineHour} />
         </section>
       </div>
       <div className="map-footer">
         <ul className="map-legend" aria-label="Légende des lits">
           <li><i className="mark-free" />Disponible</li><li><i className="mark-consultation" />En consultation</li>
+          {workflow && <li><i className="mark-results" />Attente des résultats ou de leur lecture</li>}
           <li><i className="mark-boarding" />En attente de transfert</li>
         </ul>
       </div>

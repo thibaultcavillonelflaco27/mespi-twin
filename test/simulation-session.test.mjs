@@ -232,8 +232,9 @@ test('la relecture retrouve la même situation et les essais partagent les même
   assert.equal(transfer.nextTransferMinute, 67);
   assert.equal(session.dispatch({ type: 'rewind-decision', run: checkpoint.run }), undefined);
   const afterTransfer = session.dispatch({ type: 'step-replay', run: transfer.run });
-  assert.equal(afterTransfer.snapshot.beds.available, 1);
-  assert.deepEqual(afterTransfer.activity[0], { type: 'transfer', minute: 67, patientId: 'P8', bedId: 1 });
+  assert.equal(afterTransfer.snapshot.beds.available, 2);
+  assert.equal(afterTransfer.snapshot.workflow.hospital.available, 1);
+  assert.deepEqual(afterTransfer.activity[0], { type: 'transfer', minute: 67, patientId: 'P8', bedId: 7 });
   session.dispatch({ type: 'resume' });
   realMs += 20_000;
   const arrivalEvents = state => state.activity.filter(event => event.type === 'arrival' && event.minute > 66);
@@ -249,9 +250,9 @@ test('la relecture retrouve la même situation et les essais partagent les même
 
   const reinforcement = choose(rewind, 'reinforcement');
   const afterReinforcement = session.dispatch({ type: 'step-replay', run: reinforcement.run });
-  assert.equal(afterReinforcement.snapshot.beds.available, 0);
+  assert.equal(afterReinforcement.snapshot.beds.available, 1);
   assert.equal(afterReinforcement.capacity.doctors, 7);
-  assert.equal(afterReinforcement.snapshot.doctorsAvailable, 3);
+  assert.equal(afterReinforcement.snapshot.doctorsAvailable, 2);
   assert.deepEqual(afterReinforcement.snapshot.positions.beds, checkpoint.snapshot.positions.beds);
   session.dispatch({ type: 'resume' });
   realMs += 20_000;

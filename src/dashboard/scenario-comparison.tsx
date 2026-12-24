@@ -142,11 +142,11 @@ function DecisionPanel({ state, disabled, send }: ComparisonProps) {
           <button type="button" key={key} onClick={() => choose(key)} disabled={disabled}
             aria-pressed={sameTest && comparison?.decision === key}>
             <Icon size={20} aria-hidden="true" />
-            <span><strong>{actions[key]}</strong><small>{detail}</small></span>
+            <span><strong>{replay && key === 'variant' ? 'Demander un transfert' : actions[key]}</strong><small>{detail}</small></span>
           </button>
         ))}
       </div>
-      {replay ? <p className="decision-note">Chaque essai repart de {time(0)} avec les mêmes arrivées. Avance ensuite pour observer ses effets sur le plan.</p>
+      {replay ? <p className="decision-note">Chaque essai repart de {time(0)} avec les mêmes arrivées. Un transfert exige une place libre en hospitalisation.</p>
         : comparison && !sameTest
         ? <p className="decision-note changed">Le résultat précédent reste affiché. Choisis une action pour tester le créneau de {time(delay)}.</p>
         : <p className="decision-note">Choisis une action pour comparer les trois options sur 50 scénarios. La simulation reste en pause.</p>}

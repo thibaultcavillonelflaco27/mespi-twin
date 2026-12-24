@@ -180,3 +180,53 @@ test('la priorité critique ne coupe pas les consultations et deux créneaux lib
     [5, 'consultation-start', 'C'],
   ]);
 });
+
+test('le parcours détaillé enchaîne tri, résultats, relève et transfert vers une place libre', () => {
+  const simulation = createSimulation({
+    beds: 2,
+    doctors: 1,
+    arrivals: [
+      { id: 'A', minute: 0, severity: 'urgent', outcome: 'admit', triageMinutes: 1, consultationMinutes: 1, resultMinutes: 3 },
+      { id: 'B', minute: 1, severity: 'standard', outcome: 'discharge', triageMinutes: 4, consultationMinutes: 1 },
+    ],
+    transferSlots: [11, 12],
+    workflow: {
+      shifts: [{ minute: 0, doctors: 1, nurses: 1 }, { minute: 3, doctors: 0, nurses: 0 }, { minute: 6, doctors: 1, nurses: 1 }],
+      hospital: { capacity: 1, initialReleaseMinutes: [12], stayMinutes: 10 },
+    },
+  });
+  const start = simulation.advanceTo(0).snapshot;
+  assert.equal(start.workflow.inTriage[0].id, 'A');
+  assert.equal(start.beds.available, 2);
+  assert.equal(start.workflow.nursesAvailable, 0);
+
+  const awaitingResults = simulation.advanceTo(2).snapshot;
+  assert.equal(awaitingResults.positions.beds[0].occupant.phase, 'results');
+  assert.equal(awaitingResults.doctorsAvailable, 1);
+  assert.equal(awaitingResults.beds.available, 1);
+
+  const handover = simulation.advanceTo(3).snapshot;
+  assert.equal(handover.workflow.nursesOnDuty, 0);
+  assert.equal(handover.workflow.inTriage[0].id, 'B');
+
+  const resultsReady = simulation.advanceTo(5).snapshot;
+  assert.equal(resultsReady.positions.beds[0].occupant.phase, 'review-wait');
+  assert.equal(resultsReady.positions.waiting[0].id, 'B');
+  assert.equal(resultsReady.doctorsAvailable, 0);
+
+  const reviewed = simulation.advanceTo(6);
+  assert.ok(reviewed.events.some(event => event.type === 'results-review' && event.patientId === 'A'));
+  assert.equal(reviewed.snapshot.positions.waiting[0].id, 'B');
+
+  const noPlace = simulation.advanceTo(11);
+  assert.equal(noPlace.snapshot.positions.beds[0].occupant.phase, 'boarding');
+  assert.equal(noPlace.snapshot.workflow.hospital.available, 0);
+  assert.equal(noPlace.snapshot.metrics.transfers, 0);
+
+  const transferred = simulation.advanceTo(12);
+  assert.ok(transferred.events.some(event => event.type === 'transfer' && event.patientId === 'A'));
+  assert.equal(transferred.snapshot.beds.available, 2);
+  assert.equal(transferred.snapshot.metrics.boardingMinutes, 1);
+  assert.equal(transferred.snapshot.workflow.hospital.available, 0);
+  assert.equal(simulation.advanceTo(22).snapshot.workflow.hospital.available, 1);
+});

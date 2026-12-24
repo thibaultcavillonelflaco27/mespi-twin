@@ -183,6 +183,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 }
 .room-heading { display: flex; justify-content: space-between; align-items: start; gap: 4px; }
 .room-heading h3 { font-size: .84rem; line-height: 1.2; }
+.map-triage { border-bottom: 1px solid #496273; margin-bottom: 10px; padding-bottom: 8px; }
 .room-heading > span { border-radius: 3px; padding: 1px 5px; background: #273f54; color: #d3e5f4; font: 700 .74rem var(--mono); }
 .map-waiting p, .exit-empty { color: var(--muted); font-size: .72rem; }
 .map-waiting p { margin-top: 8px; }
@@ -222,6 +223,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .bed-box:hover, .bed-box[aria-pressed='true'] { outline: 2px solid #e1f6fa; outline-offset: -3px; z-index: 2; }
 .box-consultation { background: linear-gradient(145deg, #245356, #163c45); color: #c8fff3; border-color: #6bbbac; }
 .box-boarding { background: linear-gradient(145deg, #594631, #3e3027); color: #ffebca; border-color: #cfaa71; }
+.box-results, .box-review-wait { background: linear-gradient(145deg, #423761, #2d2849); color: #eee2ff; border-color: #b7a3e4; }
 .box-number { font: 700 .73rem var(--mono); white-space: nowrap; }
 .box-status { color: inherit; min-height: 2.1em; display: grid; align-content: center; font-size: .65rem; line-height: 1.08; }
 .box-equipment { position: relative; display: block; width: 45px; max-width: 96%; }
@@ -245,6 +247,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
   padding: 4px; background: #9ce5d8; color: #122a33;
 }
 .box-boarding .bed-patient { background: #f9cc87; color: #3b2516; }
+.box-results .bed-patient, .box-review-wait .bed-patient { background: #d7c4f6; color: #34284c; }
 .moving-patient {
   position: absolute; top: 0; left: 0; z-index: 6; pointer-events: none; white-space: nowrap;
   border-radius: 4px; padding: 4px 5px; background: #a7efeb; color: #122a33;
@@ -280,6 +283,8 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .map-legend i { width: 8px; height: 8px; border-radius: 2px; background: #94aec2; }
 .map-legend .mark-consultation { background: var(--accent); }
 .map-legend .mark-boarding { background: var(--amber); }
+.map-legend .mark-results { background: #d7c4f6; }
+.hospital-places { color: #a7dfd8; font: 650 .72rem var(--mono); }
 .map-inspection {
   display: flex; align-items: center; gap: 9px; background: #182b3d; border: 1px solid #304b5e;
   border-radius: 6px; margin: 0 12px 9px; padding: 8px 10px; color: #c0d3e3; font-size: .8rem; min-height: 43px;
@@ -293,6 +298,8 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .map-inspection p span { display: inline-block; }
 
 .operational-sidebar { display: grid; grid-template-columns: 1fr; gap: 10px; min-width: 0; }
+.workflow-status { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 6px; }
+.workflow-status > p:not(.capacity-note) { color: var(--muted); font-size: .73rem; margin-top: 7px; }
 .panel { padding: 13px 14px; }
 .panel h2 { color: var(--ink); font-size: .96rem; letter-spacing: -.015em; }
 .occupancy { display: flex; align-items: center; gap: 6px; margin-top: 13px; color: var(--muted); font-size: .78rem; }
