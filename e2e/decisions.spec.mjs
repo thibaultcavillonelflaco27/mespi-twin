@@ -226,3 +226,22 @@ test('la relecture déroule deux décisions sur le plan à partir de la même he
   await expect(queue.getByRole('cell').last()).toHaveText('-1');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
+
+test('la validation affiche les écarts et les périodes sans lancer une simulation interactive', async ({ page, simulation }) => {
+  await page.setViewportSize({ width: 320, height: 650 });
+  await page.getByRole('button', { name: 'Valider une journée synthétique' }).click();
+  await expect(page.getByRole('heading', { name: 'Validation sur une journée synthétique' })).toBeVisible();
+  const report = page.getByRole('table', { name: 'Écarts sur la journée' });
+  await expect(report.getByRole('row', { name: /^Transferts/ }).getByRole('cell')).toHaveText(['32', '34', '-2']);
+  await expect(report.getByRole('row', { name: /^Première saturation/ }).getByRole('cell')).toHaveText(['09:43', '09:51', '-8 min']);
+  for (const priority of ['Critique', 'Urgente', 'Standard']) {
+    await expect(report.getByRole('row', { name: new RegExp(priority) }).getByRole('cell')).toHaveCount(3);
+  }
+  await page.getByText('Voir les écarts par heure', { exact: true }).click();
+  await expect(page.getByRole('table', { name: 'Occupation par heure' }).getByRole('row')).toHaveCount(25);
+  await page.getByText(/période\(s\) · Voir les horaires/).first().click();
+  await expect(page.getByText('09:43 → 09:45', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.getByRole('button', { name: 'Retour à l’accueil' }).click();
+  await expect(page.getByRole('button', { name: 'Lancer la simulation', exact: true })).toBeVisible();
+});

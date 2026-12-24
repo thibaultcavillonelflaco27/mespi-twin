@@ -1,13 +1,10 @@
-import { generatePatientArrivals, type ArrivalInterval } from './patient-arrivals.ts';
-import { createSimulation, type DoctorReinforcement, type PatientArrival, type Simulation, type SimulationSnapshot } from './simulation.ts';
+import { createDemoEngine as createEngine, demoArrivals, demoBaselineHour as baselineHour, futureDemoArrivals } from './demo-simulation.ts';
+import type { DoctorReinforcement, PatientArrival, Simulation, SimulationSnapshot } from './simulation.ts';
 import { demoServiceParameters, exercises, isServiceParameters, replayDayMinutes } from './simulation-protocol.ts';
-import { syntheticWorkflow, withSyntheticCare } from './synthetic-workflow.ts';
 import type {
   ComparisonState, Decision, WaitEffect, OccupancyAlert, OccupancyForecast, PatientEvent, ScenarioResult, ServiceParameters, SessionCommand, SessionState, SessionStatus, Speed,
 } from './simulation-protocol.ts';
 
-const baselineHour = 8;
-const demoSeed = 17;
 const comparisonHorizon = 60;
 const reinforcementDuration = 30;
 const futureCount = 50;
@@ -34,32 +31,6 @@ interface Run extends SimulationTrack {
   checkpointMs?: number;
   reference?: SimulationTrack;
   transfersAtStart?: number;
-}
-
-function demoArrivalInterval(minute: number): ArrivalInterval {
-  const minuteOfDay = (baselineHour * 60 + minute) % (24 * 60);
-  if (minuteOfDay >= 8 * 60 && minuteOfDay < 9 * 60 + 30) return [1, 8];
-  if (minuteOfDay >= 9 * 60 + 30 && minuteOfDay < 18 * 60) return [5, 12];
-  return [8, 15];
-}
-
-function* transferSlots(transferInterval: number, extraMinute?: number) {
-  for (let minute = transferInterval; ; minute += transferInterval) {
-    if (extraMinute !== undefined && extraMinute > minute - transferInterval && extraMinute <= minute) yield extraMinute;
-    yield minute;
-  }
-}
-
-function createEngine({ beds, doctors, transferInterval }: ServiceParameters,
-  options: { extraTransferMinute?: number; doctorReinforcement?: DoctorReinforcement; arrivals?: Iterable<PatientArrival>; detailed?: boolean } = {}) {
-  const arrivals = options.arrivals ?? generatePatientArrivals(demoSeed, demoArrivalInterval);
-  return createSimulation({
-    beds, doctors,
-    arrivals: options.detailed ? withSyntheticCare(arrivals) : arrivals,
-    transferSlots: transferSlots(transferInterval, options.extraTransferMinute),
-    doctorReinforcement: options.doctorReinforcement,
-    workflow: options.detailed ? syntheticWorkflow(doctors) : undefined,
-  });
 }
 
 function createTrack(engine: Simulation): SimulationTrack {
@@ -142,7 +113,7 @@ function compareDecisions(run: Run, delay = 1, decision?: Decision): ComparisonS
 function* sampleFutureArrivals(startMinute: number, endMinute: number) {
   // Replay the observed arrivals to recover consultations and transfers already in progress.
   const history: PatientArrival[] = [];
-  for (const arrival of generatePatientArrivals(demoSeed, demoArrivalInterval)) {
+  for (const arrival of demoArrivals()) {
     if (arrival.minute > startMinute) break;
     history.push(arrival);
   }
@@ -150,7 +121,7 @@ function* sampleFutureArrivals(startMinute: number, endMinute: number) {
   for (let index = 1; index <= futureCount; index += 1) {
     const arrivals = [...history];
     const seed = Math.imul(index, 0x9e3779b9) >>> 0;
-    for (const arrival of generatePatientArrivals(seed, demoArrivalInterval, after)) {
+    for (const arrival of futureDemoArrivals(seed, after)) {
       if (arrival.minute > endMinute) break;
       arrivals.push(arrival);
     }

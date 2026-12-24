@@ -124,6 +124,40 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .text-button { padding: 5px 0; border: 0; background: transparent; color: var(--accent); cursor: pointer; font-size: .82rem; font-weight: 650; }
 .text-button:hover { text-decoration: underline; }
 .button.welcome-start { min-height: 48px; gap: 10px; border-radius: 9px; font-size: .95rem; }
+.welcome-modes { display: grid; width: 100%; gap: 7px; }
+.welcome-modes .button { text-align: left; }
+.day-validation { display: grid; gap: 14px; max-width: 1150px; margin-inline: auto; }
+.day-validation > .button { justify-self: start; }
+.validation-heading h1 { font-size: clamp(1.7rem, 3.2vw, 2.5rem); letter-spacing: -.04em; }
+.validation-heading p, .validation-summary p, .validation-profile p { color: var(--muted); line-height: 1.5; margin-top: 6px; font-size: .85rem; }
+.validation-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: .85rem; }
+.validation-table th, .validation-table td { border-top: 1px solid var(--line); padding: 8px 6px; text-align: right; }
+.validation-table th:first-child { text-align: left; }
+.validation-table tbody th { font-weight: 550; }
+.validation-table td { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.validation-table td:last-child { color: var(--accent); font-weight: 700; }
+.validation-table small { display: block; color: var(--muted); font-size: .72rem; }
+.validation-profiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 12px; align-items: start; }
+.validation-chart { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; height: 110px; margin-top: 14px; padding-top: 4px; background: repeating-linear-gradient(to top, var(--line) 0 1px, transparent 1px 25%); }
+.validation-hour { display: flex; align-items: end; gap: 1px; min-width: 0; }
+.validation-hour i { flex: 1; border-radius: 2px 2px 0 0; }
+.validation-simulation { --series-color: #93e8d8; }
+.validation-reference { --series-color: #8eacd8; }
+.validation-chart i, .validation-track i { background: var(--series-color); }
+.validation-axis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; color: var(--muted); font-size: .69rem; }
+.validation-key { display: flex; gap: 12px; }
+.validation-key span::before { content: ''; display: inline-block; width: 8px; height: 8px; background: var(--series-color); margin-right: 5px; border-radius: 2px; }
+.validation-profile summary { cursor: pointer; color: var(--accent); font-size: .84rem; padding-block: 8px; }
+.validation-saturation { margin-top: 10px; }
+.validation-saturation h3 { font-size: .82rem; }
+.validation-track { position: relative; height: 10px; background: #294256; margin-top: 5px; border-radius: 3px; overflow: hidden; }
+.validation-track i { position: absolute; inset-block: 0; }
+.validation-saturation ul { font-size: .85rem; margin: 0; padding-left: 18px; columns: 2; }
+@media (max-width: 420px) {
+  .validation-table { font-size: .74rem; }
+  .validation-table th, .validation-table td { padding-inline: 3px; }
+  .validation-table small { font-size: .67rem; }
+}
 .setup-note { text-align: center; color: var(--muted); font-size: .78rem; }
 .setup-review { margin-top: 16px; }
 .situation-brief { margin: 12px 0; display: flex; align-items: center; gap: 13px; padding: 14px; border: 1px solid #355168; border-radius: 10px; background: #182b3d; }

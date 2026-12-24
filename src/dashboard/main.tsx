@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  Activity, ArrowRight, BedDouble, Bell, CircleAlert, Clock3, Cross, Gauge, GitCompareArrows,
+  Activity, ArrowRight, BedDouble, Bell, CircleAlert, Clock3, Cross, Gauge, GitCompareArrows, ListChecks,
   Pause, Play, RotateCcw, Square, Stethoscope, UsersRound, Volume2, VolumeX,
 } from 'lucide-react';
 import { decisionLabels, demoServiceParameters, exercises, serviceParameterMaximums, speeds, teamRoles, type DashboardState, type OccupancyAlert, type SessionCommand, type SessionState, type Speed } from '../simulation-protocol.ts';
@@ -9,6 +9,7 @@ import { AvatarChat } from './avatar-chat.tsx';
 import { formatTime } from '../simulation-time.ts';
 import { ScenarioComparison } from './scenario-comparison.tsx';
 import { ReplayComparison } from './replay-comparison.tsx';
+import { DayValidationView } from './day-validation.tsx';
 import { ActivityTimeline, ServiceMap } from './service-map.tsx';
 import { useAvatarVoice } from './use-avatar-voice.ts';
 import './styles.css';
@@ -62,11 +63,12 @@ const serviceFields = [
   { name: 'transferInterval', label: 'Cadence des transferts', Icon: Clock3, detail: 'Minutes entre deux créneaux vers l’hospitalisation' },
 ] as const;
 
-function ServiceSetup({ state, disabled, send, onReview }: {
+function ServiceSetup({ state, disabled, send, onReview, onValidation }: {
   state: SessionState;
   disabled: boolean;
   send: (command: SessionCommand) => void;
   onReview: () => void;
+  onValidation: () => void;
 }) {
   const [values, setValues] = useState({
     beds: String(state.capacity.beds), doctors: String(state.replay ? demoServiceParameters.doctors : state.capacity.doctors),
@@ -90,10 +92,15 @@ function ServiceSetup({ state, disabled, send, onReview }: {
           <p>Choisis une action et observe ses effets sur l’attente des patients pendant une heure simulée.</p>
         </div>
         <img src="/avatars/mespi-accueil.png" alt="" width="290" height="290" />
-        <button className="button primary welcome-start" type="button" disabled={disabled}
-          onClick={() => send({ type: 'open-replay' })}>
-          <Play size={16} aria-hidden="true" /> Rejouer une journée synthétique
-        </button>
+        <div className="welcome-modes">
+          <button className="button primary welcome-start" type="button" disabled={disabled}
+            onClick={() => send({ type: 'open-replay' })}>
+            <Play size={16} aria-hidden="true" /> Rejouer une journée synthétique
+          </button>
+          <button className="button secondary welcome-start" type="button" disabled={disabled} onClick={onValidation}>
+            <ListChecks size={17} aria-hidden="true" /> Valider une journée synthétique
+          </button>
+        </div>
         <div className="exercise-list">
           <h2>Essayer un cas en pause</h2>
           {exercises.map(item => (
@@ -390,6 +397,7 @@ function Dashboard() {
   const [chatOpen, setChatOpen] = useState(false);
   const [chatPrompt, setChatPrompt] = useState<{ text: string }>();
   const [reviewRun, setReviewRun] = useState<number>();
+  const [validationOpen, setValidationOpen] = useState(false);
   const voice = useAvatarVoice(state);
   const voiceLabel = !voice.supported ? 'Voix indisponible' : voice.enabled ? 'Couper le son' : 'Activer la voix';
 
@@ -437,9 +445,9 @@ function Dashboard() {
       <main className="page">
         {error && <p className="command-error" role="alert">{error}</p>}
         {voice.error && <p className="command-error" role="status">{voice.error}</p>}
-        {state && showSetup ? (
+        {validationOpen ? <DayValidationView onBack={() => setValidationOpen(false)} /> : state && showSetup ? (
           <ServiceSetup key={state.run} state={state} disabled={!connected || busy} send={sendSimulationCommand}
-            onReview={() => setReviewRun(state.run)} />
+            onReview={() => setReviewRun(state.run)} onValidation={() => setValidationOpen(true)} />
         ) : state ? (
           <>
             <div className="page-heading">

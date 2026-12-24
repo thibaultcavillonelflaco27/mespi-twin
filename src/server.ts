@@ -3,6 +3,7 @@ import { createAvatar, type IntentProvider } from './avatar.ts';
 import { createMacVoice } from './macos-voice.ts';
 import { decisions, exercises, isServiceParameters, speeds, type DashboardState, type SessionCommand, type SessionState } from './simulation-protocol.ts';
 import { createSession } from './simulation-session.ts';
+import { validateSyntheticDay } from './day-validation.ts';
 
 function sendJson(response: ServerResponse, status: number, body: unknown) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -185,6 +186,8 @@ export function createSimulationServer(classify?: IntentProvider, now = () => pe
     const path = request.url?.split('?')[0];
     if (path === '/api/simulation' && request.method === 'GET') {
       sendJson(response, 200, dashboard());
+    } else if (path === '/api/simulation/validation' && request.method === 'GET') {
+      sendJson(response, 200, validateSyntheticDay());
     } else if (path === '/api/simulation/events' && request.method === 'GET') {
       stream(response);
     } else if (path === '/api/simulation/voices' && request.method === 'GET') {

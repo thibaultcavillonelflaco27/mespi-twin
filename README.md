@@ -37,6 +37,12 @@ Pendant un essai, le plan de la référence et celui de l’essai avancent à la
 
 La journée synthétique comprend un tri infirmier avant la consultation. Certains patients gardent leur lit pendant l’attente des résultats, puis un médecin les examine avant de décider de la suite. Les effectifs changent à **08:00**, **14:00** et **22:00**. Les prises en charge entamées continuent pendant la relève. L’hospitalisation dispose d’un ensemble de quatre places, occupées jusqu’à des sorties simulées. Les durées, effectifs et capacités sont des hypothèses de démonstration.
 
+## Valider une journée synthétique
+
+Depuis l’accueil, clique sur **Valider une journée synthétique**. Le rapport compare les 24 heures du parcours détaillé à une référence synthétique fixe définie séparément. Il affiche l’occupation moyenne et horaire, le délai médian de l’arrivée à la première consultation pour chaque priorité, le total des transferts et les heures de saturation à 100 %.
+
+Les écarts correspondent à la simulation moins la référence. Les effectifs affichés sous les délais comptent les patients dont la consultation commence pendant la journée. Cette recette vérifie la comparaison et la cohérence des calculs sur des données synthétiques.
+
 ## Tester la comparaison
 
 1. À l’accueil, choisis un des trois cas en pause. Pendant une simulation libre, **Comparer les options** fige le service à la minute en cours.
