@@ -17,14 +17,26 @@ function parseCommand(value: unknown): SessionCommand | undefined {
         return { type: 'exercise', minute: Number(value.minute) };
       }
       return;
-    case 'compare': {
+    case 'compare':
+    case 'play-decision': {
       if (!('decision' in value && 'delay' in value && 'run' in value && 'minute' in value)) return;
       const decision = decisions.find(option => option === value.decision);
       const { run, minute, delay } = value;
       if (!decision || typeof run !== 'number' || typeof minute !== 'number' || typeof delay !== 'number'
         || !Number.isInteger(delay) || delay < 1 || delay >= 60) return;
-      return { type: 'compare', run, minute, decision, delay };
+      return { type: value.type, run, minute, decision, delay };
     }
+    case 'open-replay':
+      return { type: value.type };
+    case 'seek-replay':
+      if ('run' in value && typeof value.run === 'number' && 'minute' in value && typeof value.minute === 'number') {
+        return { type: value.type, run: value.run, minute: value.minute };
+      }
+      return;
+    case 'step-replay':
+    case 'rewind-decision':
+      if ('run' in value && typeof value.run === 'number') return { type: value.type, run: value.run };
+      return;
     case 'start':
       if (!('parameters' in value)) return { type: 'start' };
       if (isServiceParameters(value.parameters)) return { type: 'start', parameters: value.parameters };

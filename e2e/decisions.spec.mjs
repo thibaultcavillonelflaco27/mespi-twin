@@ -151,3 +151,33 @@ test('le détail du lit reste visible et suit son occupant dans un service de 64
   await expect(detail).toContainText('Sélectionne un lit ou un patient');
   await expect(lastBed).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('la relecture déroule deux décisions sur le plan à partir de la même heure', async ({ page, simulation }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Rejouer une journée synthétique' }).click();
+  const clock = page.getByLabel('Heure simulée');
+  await expect(clock).toHaveText('08:00:00');
+  await page.getByLabel('Aller à', { exact: true }).fill('09:06');
+  await page.getByRole('button', { name: 'Afficher cette heure' }).click();
+  await expect(clock).toHaveText('09:06:00');
+  const map = page.getByRole('region', { name: 'Plan du service' });
+  const firstBed = map.getByRole('button', { name: /^Lit 01/ });
+  await expect(firstBed).toHaveAccessibleName(/Attente transfert, patient P8/);
+
+  await page.getByRole('button', { name: /Obtenir un transfert/ }).click();
+  await expect(page.getByText('Transfert supplémentaire à 09:07.')).toBeVisible();
+  await expect(clock).toHaveText('09:06:00');
+  await page.getByRole('button', { name: 'Avancer d’une minute' }).click();
+  await expect(clock).toHaveText('09:07:00');
+  await expect(firstBed).toHaveAccessibleName('Lit 01, Disponible');
+
+  await page.getByRole('button', { name: 'Revenir à 09:06' }).click();
+  await expect(clock).toHaveText('09:06:00');
+  await expect(firstBed).toHaveAccessibleName(/Attente transfert, patient P8/);
+  await page.getByRole('button', { name: /Ajouter un médecin/ }).click();
+  await page.getByRole('button', { name: 'Avancer d’une minute' }).click();
+  await expect(clock).toHaveText('09:07:00');
+  await expect(firstBed).toHaveAccessibleName(/Attente transfert, patient P8/);
+  await expect(page.getByRole('region', { name: 'État du service' }).getByText('3/7', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});

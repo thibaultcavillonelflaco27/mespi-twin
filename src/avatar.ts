@@ -43,7 +43,9 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
 
   function observe(state: SessionState) {
     const observation = latestObservation?.run === state.run ? latestObservation
-      : (latestObservation = { run: state.run, lastAlert: -1, blocked: false, saturationBriefed: false, announced: {}, forecastAnnounced: {} });
+      : (latestObservation = { run: state.run, lastAlert: state.replay ? state.snapshot.minute : -1,
+        blocked: false, saturationBriefed: !!state.replay && state.alerts.some(alert => alert.threshold === 100),
+        announced: {}, forecastAnnounced: {} });
     const wallTime = now();
     const elapsedSince = (threshold: 75 | 100 | 'blocked') => wallTime - (observation.announced[threshold] ?? -Infinity);
     const fresh = state.alerts.filter(alert => alert.minute > observation.lastAlert);
@@ -94,7 +96,7 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
     const untilMinute = forecast.minute + forecast.horizonMinutes;
     const until = formatTime(untilMinute * 60, state.baselineHour);
     const risk = threshold === 100 ? 'atteignent la saturation des lits' : 'atteignent au moins 75 % d’occupation';
-    const offer = proposalRun !== state.run && !state.comparison ? ` ${propose(state)}` : '';
+    const offer = !state.replay && proposalRun !== state.run && !state.comparison ? ` ${propose(state)}` : '';
     const spokenText = `Attention, ${count} futurs sur ${forecast.count} ${risk} d’ici ${until}.`;
     append('avatar', `${spokenText}${offer}`, state, state.snapshot.minute, { forecast: { threshold, untilMinute }, spokenText });
     announced[threshold] = { count, wallTime };
@@ -113,12 +115,15 @@ export function createAvatar(classify?: IntentProvider, now = () => performance.
   }
 
   function propose(state: SessionState) {
+    if (state.replay?.branch) return 'Reviens au point de départ de l’essai pour tester une autre décision sur le plan.';
+    if (state.replay) return 'Mets la relecture en pause pour choisir une décision et suivre ses effets sur le plan.';
     if (state.status !== 'running' && state.status !== 'paused') return 'Démarre la simulation pour que je puisse te proposer une variante.';
     proposalRun = state.run;
     return 'On peut comparer, sur plusieurs futurs simulés, un créneau de transfert dès la minute suivante et un médecin de renfort pendant 30 minutes. Choisis « Lancer le test » ou écris « Lance le comparatif ».';
   }
 
   function confirm(state: SessionState, launch: (referenceRun: number) => SessionState | undefined) {
+    if (state.replay) return { text: propose(state) };
     if (proposalRun !== state.run) return { text: state.comparison
       ? 'Le dernier résultat est dans le comparatif. Demande-moi une nouvelle variante pour refaire le test.'
       : 'Demande-moi de proposer une variante pour cette simulation.' };

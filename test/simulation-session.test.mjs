@@ -213,3 +213,61 @@ test('les choix portent sur la minute en pause et un créneau fixé avant le tir
   session.dispatch({ type: 'resume' });
   assert.equal(session.dispatch(command), undefined);
 });
+
+test('la relecture retrouve la même situation et les essais partagent les mêmes arrivées', () => {
+  let realMs = 0;
+  const session = createSession(() => realMs);
+  const replay = session.dispatch({ type: 'open-replay' });
+  assert.equal(replay.status, 'paused');
+  assert.equal(replay.replay.endMinute, 1440);
+  assert.equal(session.dispatch({ type: 'seek-replay', run: replay.run, minute: 1441 }), undefined);
+  const checkpoint = session.dispatch({ type: 'seek-replay', run: replay.run, minute: 66 });
+
+  const choose = (state, decision) => session.dispatch({
+    type: 'play-decision', run: state.run, minute: state.snapshot.minute, decision, delay: 1,
+  });
+
+  const transfer = choose(checkpoint, 'variant');
+  assert.deepEqual(transfer.snapshot, checkpoint.snapshot);
+  assert.equal(transfer.nextTransferMinute, 67);
+  assert.equal(session.dispatch({ type: 'rewind-decision', run: checkpoint.run }), undefined);
+  const afterTransfer = session.dispatch({ type: 'step-replay', run: transfer.run });
+  assert.equal(afterTransfer.snapshot.beds.available, 1);
+  assert.deepEqual(afterTransfer.activity[0], { type: 'transfer', minute: 67, patientId: 'P8', bedId: 1 });
+  session.dispatch({ type: 'resume' });
+  realMs += 20_000;
+  const arrivalEvents = state => state.activity.filter(event => event.type === 'arrival' && event.minute > 66);
+  const transferArrivals = arrivalEvents(session.read());
+  assert.ok(transferArrivals.length > 0);
+
+  const rewind = session.dispatch({ type: 'rewind-decision', run: transfer.run });
+  assert.equal(rewind.status, 'paused');
+  assert.equal(rewind.elapsedSeconds, checkpoint.elapsedSeconds);
+  assert.deepEqual(rewind.snapshot, checkpoint.snapshot);
+  assert.deepEqual(rewind.activity, checkpoint.activity);
+  assert.deepEqual(rewind.alerts, checkpoint.alerts);
+
+  const reinforcement = choose(rewind, 'reinforcement');
+  const afterReinforcement = session.dispatch({ type: 'step-replay', run: reinforcement.run });
+  assert.equal(afterReinforcement.snapshot.beds.available, 0);
+  assert.equal(afterReinforcement.capacity.doctors, 7);
+  assert.equal(afterReinforcement.snapshot.doctorsAvailable, 3);
+  assert.deepEqual(afterReinforcement.snapshot.positions.beds, checkpoint.snapshot.positions.beds);
+  session.dispatch({ type: 'resume' });
+  realMs += 20_000;
+  assert.deepEqual(arrivalEvents(session.read()), transferArrivals);
+
+  realMs += 120_000;
+  const finished = session.read();
+  assert.equal(finished.snapshot.minute, 126);
+  assert.equal(finished.status, 'paused');
+  assert.equal(finished.capacity.doctors, 6);
+  assert.equal(session.dispatch({ type: 'resume' }), undefined);
+
+  const original = session.dispatch({ type: 'rewind-decision', run: reinforcement.run });
+  const last = session.dispatch({ type: 'seek-replay', run: original.run, minute: 1439 });
+  assert.equal(session.dispatch({ type: 'step-replay', run: last.run }).snapshot.minute, 1440);
+  assert.equal(session.dispatch({ type: 'step-replay', run: last.run }), undefined);
+  const back = session.dispatch({ type: 'seek-replay', run: last.run, minute: 66 });
+  assert.deepEqual(back.snapshot, checkpoint.snapshot);
+});

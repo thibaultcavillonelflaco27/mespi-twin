@@ -23,6 +23,12 @@ export const exercises = [
 
 export const decisions = ['reference', 'variant', 'reinforcement'] as const;
 export type Decision = typeof decisions[number];
+export const decisionLabels: Record<Decision, string> = {
+  reference: 'Garder l’organisation actuelle',
+  variant: 'Obtenir un transfert',
+  reinforcement: 'Ajouter un médecin',
+};
+export const replayDayMinutes = 24 * 60;
 export type Intervention = Exclude<Decision, 'reference'>;
 export type WaitMetric = 'waitingMinutes' | 'boardingMinutes';
 export interface WaitEffect { improved: number; worsened: number; medianGain: number }
@@ -30,6 +36,10 @@ export interface WaitEffect { improved: number; worsened: number; medianGain: nu
 export type SessionCommand =
   | { type: 'exercise'; minute: number }
   | { type: 'compare'; run: number; minute: number; decision: Decision; delay: number }
+  | { type: 'play-decision'; run: number; minute: number; decision: Decision; delay: number }
+  | { type: 'open-replay' }
+  | { type: 'seek-replay'; run: number; minute: number }
+  | { type: 'step-replay' | 'rewind-decision'; run: number }
   | { type: 'start'; parameters?: ServiceParameters }
   | { type: 'pause' | 'resume' | 'stop' | 'launch-variant' }
   | { type: 'speed'; speed: Speed };
@@ -75,6 +85,15 @@ export interface SessionState {
   activity: PatientEvent[];
   nextTransferMinute: number;
   comparison: ComparisonState | null;
+  replay?: {
+    endMinute: number;
+    branch?: {
+      decision: Decision;
+      startMinute: number;
+      extraTransferMinute?: number;
+      doctorReinforcement?: DoctorReinforcement;
+    };
+  };
 }
 
 export type AvatarExpression = 'accueil' | 'calme' | 'observation' | 'parole' | 'vigilance' | 'saturation';

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRightLeft, GitCompareArrows, Play, Stethoscope } from 'lucide-react';
+import { decisionLabels as actions } from '../simulation-protocol.ts';
 import type { ComparisonState, Decision, ScenarioResult, SessionCommand, SessionState, WaitEffect, WaitMetric } from '../simulation-protocol.ts';
 import { formatTime } from '../simulation-time.ts';
 
@@ -12,12 +13,6 @@ const metrics: { key: keyof ScenarioResult; label: string; unit?: string }[] = [
   { key: 'boardingMinutes', label: 'Attente cumulée de transfert', unit: 'min' },
   { key: 'transfers', label: 'Transferts effectués' },
 ];
-
-const actions = {
-  reference: 'Garder l’organisation actuelle',
-  reinforcement: 'Ajouter un médecin',
-  variant: 'Obtenir un transfert',
-};
 
 const measures = {
   waitingMinutes: 'avant consultation',
@@ -98,7 +93,7 @@ function Outcome({ comparison }: { comparison: ComparisonState }) {
 }
 
 function DecisionPanel({ state, disabled, send }: ComparisonProps) {
-  const { snapshot, run, capacity, baselineHour, comparison } = state;
+  const { snapshot, run, capacity, baselineHour, comparison, replay } = state;
   const { beds, doctorsAvailable, positions, minute } = snapshot;
   const [delay, setDelay] = useState(comparison?.startMinute === minute ? comparison.extraTransferMinute - minute : 1);
   const pending = useRef<Decision | null>(null);
@@ -112,6 +107,10 @@ function DecisionPanel({ state, disabled, send }: ComparisonProps) {
   }, [comparison, minute, delay]);
   const time = (offset: number) => formatTime((minute + offset) * 60, baselineHour);
   function choose(decision: Decision) {
+    if (replay) {
+      send({ type: 'play-decision', minute, run, decision, delay });
+      return;
+    }
     pending.current = decision;
     send({ type: 'compare', minute, run, decision, delay });
   }
@@ -124,10 +123,11 @@ function DecisionPanel({ state, disabled, send }: ComparisonProps) {
   return (
     <div className="decision-panel" role="group" aria-labelledby="comparison-title">
       <div className="comparison-heading">
-        <h2 id="comparison-title">Que proposes-tu pour l’heure à venir ?</h2>
+        <h2 id="comparison-title">{replay ? 'Quelle décision veux-tu essayer sur le plan ?' : 'Que proposes-tu pour l’heure à venir ?'}</h2>
         <label>Délai du transfert
           <select value={delay} onChange={event => setDelay(Number(event.target.value))} disabled={disabled}>
-            {[1, 15, 30, 45].map(value => <option key={value} value={value}>{value} min</option>)}
+            {[1, 15, 30, 45].filter(value => !replay || minute + value <= replay.endMinute)
+              .map(value => <option key={value} value={value}>{value} min</option>)}
           </select>
         </label>
       </div>
@@ -146,7 +146,8 @@ function DecisionPanel({ state, disabled, send }: ComparisonProps) {
           </button>
         ))}
       </div>
-      {comparison && !sameTest
+      {replay ? <p className="decision-note">Chaque essai repart de {time(0)} avec les mêmes arrivées. Avance ensuite pour observer ses effets sur le plan.</p>
+        : comparison && !sameTest
         ? <p className="decision-note changed">Le résultat précédent reste affiché. Choisis une action pour tester le créneau de {time(delay)}.</p>
         : <p className="decision-note">Choisis une action pour comparer les trois options sur 50 scénarios. La simulation reste en pause.</p>}
     </div>
@@ -160,8 +161,9 @@ interface ComparisonProps {
 }
 
 export function ScenarioComparison(props: ComparisonProps) {
-  const { comparison, baselineHour, status, snapshot } = props.state;
+  const { comparison, baselineHour, status, snapshot, replay } = props.state;
   const paused = status === 'paused';
+  if (replay && (replay.branch || snapshot.minute >= replay.endMinute)) return null;
   if (!paused && !comparison) return null;
   const time = (minute: number) => formatTime(minute * 60, baselineHour);
   const options = comparison ? [

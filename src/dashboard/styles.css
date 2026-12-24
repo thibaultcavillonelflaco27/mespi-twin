@@ -326,6 +326,18 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .empty-activity { margin-top: 8px; }
 
 .comparison-panel { margin: 13px 0; scroll-margin-top: 12px; }
+.replay-panel { display: grid; gap: 12px; margin: 10px 0; border-color: #426c7f; background: #14283a; }
+.replay-panel h2 { font-size: 1.06rem; }
+.replay-panel header p { margin-top: 4px; font-size: .84rem; color: var(--muted); line-height: 1.4; }
+.replay-seek { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.replay-seek label { color: var(--muted); font-size: .86rem; }
+.replay-time { display: flex; align-items: center; gap: 6px; }
+.replay-time input { color: var(--ink); background: #192b3d; border: 1px solid #426075; border-radius: 6px; padding: 5px 7px; color-scheme: dark; }
+.replay-seek input[type='range'] { flex: 1 1 110px; min-width: 90px; }
+.replay-seek input[type='range'], .replay-progress { accent-color: var(--accent); }
+.replay-progress { width: 100%; }
+.replay-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.replay-actions > span { color: var(--accent); font-size: .83rem; }
 .decision-panel h2, .outcome h3 { font-size: clamp(1.05rem, 1.65vw, 1.4rem); letter-spacing: -.025em; }
 .decision-panel label { display: flex; gap: 10px; align-items: center; font-size: .83rem; color: #c8dcea; }
 .decision-panel select { border: 1px solid #52758a; border-radius: 6px; background: #1a3043; color: var(--ink); padding: 7px; }

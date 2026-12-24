@@ -127,6 +127,7 @@ export function explainState(intent: AvatarSubject, state: SessionState) {
       return `Dernier mouvement à ${formatTime(latest.minute * 60, baselineHour)} : ${labels[latest.type].toLowerCase()} du patient ${latest.patientId}${bed}.`;
     }
     case 'comparison': {
+      if (state.replay) return 'Observe les lits, les files et les derniers mouvements sur le plan. Reviens à l’heure de départ de l’essai pour voir ce qu’une autre décision change.';
       if (!comparison) return 'Demande-moi de proposer un comparatif pour tester un transfert supplémentaire et un renfort médical sur la prochaine heure simulée.';
       const { startMinute, endMinute, simulatedFutures } = comparison;
       const { count, withoutSaturation } = simulatedFutures;

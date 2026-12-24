@@ -24,6 +24,14 @@ Sous l’horloge, la projection indique combien de **50 futurs synthétiques** a
 
 Le plan est schématique. Chaque box affiche un lit attribué par le moteur. Un patient admis garde ce lit jusqu’au transfert. La chronologie permet de retrouver les mouvements visibles sur le plan.
 
+## Rejouer une journée et essayer une décision
+
+1. Depuis l’accueil, clique sur **Rejouer une journée synthétique**. La journée couvre 24 heures à partir de 08:00. Tu peux reprendre la lecture, avancer par minute ou saisir une heure dans **Aller à** et cliquer sur **Afficher cette heure**.
+2. À **09:06**, choisis **Obtenir un transfert** avec un délai de 1 minute. Clique sur **Avancer d’une minute**. À 09:07, le lit 01 est libéré pour le transfert du patient P8.
+3. Clique sur **Revenir à 09:06**. Le lit 01 est de nouveau occupé par P8. Essaie **Ajouter un médecin** et avance d’une minute. Le service compte 3 médecins disponibles sur 7, tandis que le lit 01 reste occupé.
+
+Les essais repartent du même état et utilisent les mêmes arrivées. Chaque essai s’arrête après une heure simulée ou à la fin de la journée si elle intervient avant.
+
 ## Tester la comparaison
 
 1. À l’accueil, choisis un des trois cas en pause. Pendant une simulation libre, **Comparer les options** fige le service à la minute en cours.

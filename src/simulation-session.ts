@@ -1,6 +1,6 @@
 import { generatePatientArrivals, type ArrivalInterval } from './patient-arrivals.ts';
 import { createSimulation, type DoctorReinforcement, type PatientArrival, type Simulation, type SimulationSnapshot } from './simulation.ts';
-import { demoServiceParameters, exercises, isServiceParameters } from './simulation-protocol.ts';
+import { demoServiceParameters, exercises, isServiceParameters, replayDayMinutes } from './simulation-protocol.ts';
 import type {
   ComparisonState, Decision, WaitEffect, OccupancyAlert, OccupancyForecast, PatientEvent, ScenarioResult, ServiceParameters, SessionCommand, SessionState, SessionStatus, Speed,
 } from './simulation-protocol.ts';
@@ -26,6 +26,8 @@ interface Run {
   activity: PatientEvent[];
   comparison: ComparisonState | null;
   forecast?: OccupancyForecast;
+  replay?: NonNullable<SessionState['replay']>;
+  checkpointMs?: number;
 }
 
 function demoArrivalInterval(minute: number): ArrivalInterval {
@@ -52,11 +54,11 @@ function createEngine({ beds, doctors, transferInterval }: ServiceParameters,
   });
 }
 
-function createRun(id: number, parameters: ServiceParameters): Run {
-  const engine = createEngine(parameters);
+function createRun(id: number, parameters: ServiceParameters, replay?: Run['replay']): Run {
+  const engine = createEngine(parameters, replay?.branch);
   return {
     id, parameters: { ...parameters }, engine, snapshot: engine.getSnapshot(), status: 'ready', elapsedMs: 0,
-    alerts: [], activity: [], comparison: null,
+    alerts: [], activity: [], comparison: null, replay,
   };
 }
 
@@ -64,17 +66,19 @@ function forecastOccupancy(run: Run): SessionState['forecast'] {
   if (run.status === 'ready' || run.status === 'stopped') return null;
 
   const minute = run.snapshot.minute;
+  const endMinute = Math.min(minute + forecastHorizon, run.replay?.endMinute ?? Infinity);
+  if (endMinute === minute) return null;
   if (run.forecast && (run.forecast.minute === minute
     || (run.status === 'running' && minute - run.forecast.minute < forecastRefreshMinutes))) return run.forecast;
 
-  const endMinute = minute + forecastHorizon;
   const reaching = { 75: 0, 100: 0 };
   for (const arrivals of sampleFutureArrivals(minute, endMinute)) {
-    const { threshold } = projectFuture(createEngine(run.parameters, { arrivals }), run.parameters.beds, minute, endMinute);
+    const engine = createEngine(run.parameters, { ...run.replay?.branch, arrivals });
+    const { threshold } = projectFuture(engine, run.parameters.beds, minute, endMinute);
     if (threshold >= 75) reaching[75] += 1;
     if (threshold === 100) reaching[100] += 1;
   }
-  return run.forecast = { minute, horizonMinutes: forecastHorizon, count: futureCount, reaching };
+  return run.forecast = { minute, horizonMinutes: endMinute - minute, count: futureCount, reaching };
 }
 
 function projectWindow(parameters: ServiceParameters, startMinute: number, endMinute: number,
@@ -212,10 +216,12 @@ function advanceEngine(run: Run, minute: number) {
 
 function advanceRun(run: Run, simulatedMs: number) {
   if (run.status !== 'running') return;
-  run.elapsedMs += simulatedMs;
+  const limit = (run.replay?.endMinute ?? Infinity) * 60_000;
+  run.elapsedMs = Math.min(run.elapsedMs + simulatedMs, limit);
   const target = Math.floor(run.elapsedMs / 60_000);
 
   if (target > run.snapshot.minute) advanceEngine(run, target);
+  if (run.elapsedMs === limit) run.status = 'paused';
 }
 
 export function createSession(now = () => performance.now()) {
@@ -234,11 +240,25 @@ export function createSession(now = () => performance.now()) {
   function state(): SessionState {
     const { id, status, elapsedMs, snapshot, alerts, activity, comparison } = run;
     const { beds, doctors, transferInterval } = run.parameters;
+    const { extraTransferMinute, doctorReinforcement } = run.replay?.branch ?? {};
+    const reinforcementActive = doctorReinforcement && snapshot.minute >= doctorReinforcement.startMinute
+      && snapshot.minute < doctorReinforcement.endMinute;
+    const onDuty = Math.max(doctors + Number(!!reinforcementActive), snapshot.doctorsAvailable + snapshot.beds.inConsultation);
+    const regularTransfer = (Math.floor(snapshot.minute / transferInterval) + 1) * transferInterval;
     return {
       run: id, status, speed, elapsedSeconds: Math.floor(elapsedMs / 1_000), baselineHour,
-      capacity: { beds, doctors }, transferInterval, snapshot, alerts: [...alerts], activity: [...activity], forecast: forecastOccupancy(run), comparison,
-      nextTransferMinute: (Math.floor(snapshot.minute / transferInterval) + 1) * transferInterval,
+      capacity: { beds, doctors: onDuty }, transferInterval, snapshot, alerts: [...alerts], activity: [...activity], forecast: forecastOccupancy(run), comparison,
+      nextTransferMinute: extraTransferMinute !== undefined && extraTransferMinute > snapshot.minute
+        ? Math.min(extraTransferMinute, regularTransfer) : regularTransfer,
+      ...(run.replay && { replay: run.replay }),
     };
+  }
+
+  function replayAt(elapsedMs: number, replay: NonNullable<Run['replay']>) {
+    run = createRun(nextRunId++, demoServiceParameters, replay);
+    run.status = 'paused';
+    run.elapsedMs = elapsedMs;
+    advanceEngine(run, Math.floor(elapsedMs / 60_000));
   }
 
   return {
@@ -249,6 +269,42 @@ export function createSession(now = () => performance.now()) {
     dispatch(command: SessionCommand): SessionState | undefined {
       advanceClock();
       switch (command.type) {
+        case 'open-replay':
+          if (run.status !== 'ready' && run.status !== 'stopped') return;
+          replayAt(0, { endMinute: replayDayMinutes });
+          break;
+        case 'seek-replay':
+          if (!run.replay || run.replay.branch || run.status === 'stopped' || command.run !== run.id
+            || !Number.isInteger(command.minute) || command.minute < 0 || command.minute > replayDayMinutes) return;
+          replayAt(command.minute * 60_000, { endMinute: replayDayMinutes });
+          break;
+        case 'step-replay':
+          if (!run.replay || run.status !== 'paused' || command.run !== run.id || run.snapshot.minute >= run.replay.endMinute) return;
+          run.elapsedMs = (run.snapshot.minute + 1) * 60_000;
+          advanceEngine(run, run.snapshot.minute + 1);
+          break;
+        case 'play-decision': {
+          if (!run.replay || run.replay.branch || run.status !== 'paused' || command.run !== run.id
+            || command.minute !== run.snapshot.minute || command.minute >= run.replay.endMinute
+            || !Number.isInteger(command.delay) || command.delay < 1 || command.delay >= comparisonHorizon) return;
+          const checkpointMs = run.elapsedMs;
+          const endMinute = Math.min(command.minute + comparisonHorizon, replayDayMinutes);
+          const extraTransferMinute = command.minute + command.delay;
+          const branch = { decision: command.decision, startMinute: command.minute,
+            extraTransferMinute: command.decision === 'variant' ? extraTransferMinute : undefined,
+            doctorReinforcement: command.decision === 'reinforcement'
+              ? { startMinute: command.minute + 1, endMinute: command.minute + 1 + reinforcementDuration }
+              : undefined,
+          };
+          if (branch.extraTransferMinute !== undefined && branch.extraTransferMinute > endMinute) return;
+          replayAt(checkpointMs, { endMinute, branch });
+          run.checkpointMs = checkpointMs;
+          break;
+        }
+        case 'rewind-decision':
+          if (command.run !== run.id || run.checkpointMs === undefined || run.status === 'stopped') return;
+          replayAt(run.checkpointMs, { endMinute: replayDayMinutes });
+          break;
         case 'exercise': {
           if (run.status !== 'ready' && run.status !== 'stopped') return;
           const exercise = exercises.find(item => item.minute === command.minute);
@@ -260,7 +316,7 @@ export function createSession(now = () => performance.now()) {
           break;
         }
         case 'compare':
-          if (run.status !== 'paused' || run.id !== command.run || run.snapshot.minute !== command.minute
+          if (run.replay || run.status !== 'paused' || run.id !== command.run || run.snapshot.minute !== command.minute
             || !Number.isInteger(command.delay) || command.delay < 1 || command.delay >= comparisonHorizon) return;
           run.comparison = compareDecisions(run, command.delay, command.decision);
           break;
@@ -276,7 +332,7 @@ export function createSession(now = () => performance.now()) {
           run.status = 'paused';
           break;
         case 'resume':
-          if (run.status !== 'paused') return;
+          if (run.status !== 'paused' || run.snapshot.minute === run.replay?.endMinute) return;
           run.status = 'running';
           break;
         case 'stop':
@@ -284,7 +340,7 @@ export function createSession(now = () => performance.now()) {
           run.status = 'stopped';
           break;
         case 'launch-variant':
-          if (run.status !== 'running' && run.status !== 'paused') return;
+          if (run.replay || (run.status !== 'running' && run.status !== 'paused')) return;
           run.comparison = compareDecisions(run);
           break;
         case 'speed':

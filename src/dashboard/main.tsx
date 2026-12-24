@@ -4,7 +4,7 @@ import {
   Activity, ArrowRight, BedDouble, Bell, CircleAlert, Clock3, Cross, Gauge, GitCompareArrows,
   Pause, Play, RotateCcw, Square, Stethoscope, UsersRound, Volume2, VolumeX,
 } from 'lucide-react';
-import { demoServiceParameters, exercises, serviceParameterMaximums, speeds, teamRoles, type DashboardState, type OccupancyAlert, type SessionCommand, type SessionState, type Speed } from '../simulation-protocol.ts';
+import { decisionLabels, demoServiceParameters, exercises, serviceParameterMaximums, speeds, teamRoles, type DashboardState, type OccupancyAlert, type SessionCommand, type SessionState, type Speed } from '../simulation-protocol.ts';
 import { AvatarChat } from './avatar-chat.tsx';
 import { formatTime } from '../simulation-time.ts';
 import { ScenarioComparison } from './scenario-comparison.tsx';
@@ -68,7 +68,8 @@ function ServiceSetup({ state, disabled, send, onReview }: {
   onReview: () => void;
 }) {
   const [values, setValues] = useState({
-    beds: String(state.capacity.beds), doctors: String(state.capacity.doctors), transferInterval: String(state.transferInterval),
+    beds: String(state.capacity.beds), doctors: String(state.replay ? demoServiceParameters.doctors : state.capacity.doctors),
+    transferInterval: String(state.transferInterval),
   });
 
   function start(event: FormEvent<HTMLFormElement>) {
@@ -88,6 +89,10 @@ function ServiceSetup({ state, disabled, send, onReview }: {
           <p>Choisis une action et observe ses effets sur l’attente des patients pendant une heure simulée.</p>
         </div>
         <img src="/avatars/mespi-accueil.png" alt="" width="290" height="290" />
+        <button className="button primary welcome-start" type="button" disabled={disabled}
+          onClick={() => send({ type: 'open-replay' })}>
+          <Play size={16} aria-hidden="true" /> Rejouer une journée synthétique
+        </button>
         <div className="exercise-list">
           <h2>Essayer un cas en pause</h2>
           {exercises.map(item => (
@@ -151,6 +156,7 @@ function SimulationControls({ state, disabled, send, onSetup }: {
   const { status, speed, elapsedSeconds } = state;
   const running = status === 'running';
   const active = running || status === 'paused';
+  const atEnd = state.snapshot.minute === state.replay?.endMinute;
 
   return (
     <section className="control-panel" aria-label="Commandes de simulation">
@@ -162,7 +168,7 @@ function SimulationControls({ state, disabled, send, onSetup }: {
       <div className="controls">
         <div className="control-actions">
           {active ? <>
-            <button className="button primary" type="button" disabled={disabled} onClick={() => send({ type: running ? 'pause' : 'resume' })}>
+            <button className="button primary" type="button" disabled={disabled || atEnd} onClick={() => send({ type: running ? 'pause' : 'resume' })}>
               {running ? <><Pause size={16} />Mettre en pause</> : <><Play size={16} />Reprendre</>}
             </button>
             <button className="button secondary" type="button" disabled={disabled} onClick={() => send({ type: 'stop' })}>
@@ -171,6 +177,65 @@ function SimulationControls({ state, disabled, send, onSetup }: {
           </> : <button className="button primary" type="button" onClick={onSetup}><RotateCcw size={16} />Préparer une nouvelle simulation</button>}
         </div>
         <SpeedControl speed={speed} disabled={disabled} send={send} />
+      </div>
+    </section>
+  );
+}
+
+function ReplayControls({ state, disabled, send }: {
+  state: SessionState & { replay: NonNullable<SessionState['replay']> };
+  disabled: boolean;
+  send: (command: SessionCommand) => void;
+}) {
+  const { replay, run, status, snapshot, baselineHour } = state;
+  const { branch, endMinute } = replay;
+  const [target, setTarget] = useState<number>();
+  const minute = snapshot.minute;
+  const selectedMinute = target ?? minute;
+  const time = (value: number) => formatTime(value * 60, baselineHour);
+  const atEnd = minute >= endMinute;
+  const isBranch = branch !== undefined;
+
+  useEffect(() => {
+    if (isBranch) document.getElementById('replay-title')?.focus();
+  }, [isBranch]);
+
+  return (
+    <section className="panel replay-panel" aria-labelledby="replay-title">
+      <header>
+        <h2 id="replay-title" tabIndex={-1}>{branch ? decisionLabels[branch.decision] : 'Relecture de la journée synthétique'}</h2>
+        <p>{branch
+          ? `Essai de ${time(branch.startMinute)} à ${time(endMinute)}.`
+          : `De ${time(0)} à ${time(endMinute)}. Mets en pause pour essayer une décision à l’heure affichée.`}</p>
+        {branch?.extraTransferMinute !== undefined && <p>Transfert supplémentaire à {time(branch.extraTransferMinute)}.</p>}
+        {branch?.doctorReinforcement && <p>Renfort de {time(branch.doctorReinforcement.startMinute)} à {time(branch.doctorReinforcement.endMinute)}.</p>}
+      </header>
+      {branch ? <progress className="replay-progress" max={endMinute - branch.startMinute}
+        value={minute - branch.startMinute} aria-label="Progression de l’essai" />
+        : <form className="replay-seek" onSubmit={event => {
+          event.preventDefault();
+          send({ type: 'seek-replay', run, minute: selectedMinute });
+        }}>
+          <label className="replay-time" htmlFor="replay-time">Aller à
+            <input id="replay-time" type="time" value={time(selectedMinute).split(' ')[0]} disabled={disabled}
+              onChange={event => {
+                if (!event.target.value) return;
+                const [hours, minutes] = event.target.value.split(':').map(Number);
+                setTarget((endMinute + (hours - baselineHour) * 60 + minutes) % endMinute);
+              }} />
+            {selectedMinute + baselineHour * 60 >= 24 * 60 && <span>J+1</span>}
+          </label>
+          <input type="range" aria-label="Heure dans la journée" min={0} max={endMinute} value={selectedMinute}
+            aria-valuetext={time(selectedMinute)} disabled={disabled}
+            onChange={event => setTarget(Number(event.target.value))} />
+          <button className="button secondary" type="submit" disabled={disabled}>Afficher cette heure</button>
+        </form>}
+      <div className="replay-actions">
+        <button className="button secondary" type="button" disabled={disabled || status !== 'paused' || atEnd}
+          onClick={() => send({ type: 'step-replay', run })}>Avancer d’une minute</button>
+        {branch && <button className="button primary" type="button" disabled={disabled || status === 'stopped'}
+          onClick={() => send({ type: 'rewind-decision', run })}>Revenir à {time(branch.startMinute)}</button>}
+        {atEnd && <span role="status">{branch ? 'Fin de l’essai' : 'Fin de la journée'}</span>}
       </div>
     </section>
   );
@@ -234,7 +299,7 @@ function SituationBrief({ state, onAsk, onTest }: { state: DashboardState; onAsk
       </div>
       <div className="situation-brief-actions">
         <button type="button" className="button secondary" onClick={onAsk}><UsersRound size={17} aria-hidden="true" />Point d’équipe</button>
-        {status === 'running' && <button type="button" className="button primary" onClick={onTest}><GitCompareArrows size={17} aria-hidden="true" />Comparer les options</button>}
+        {status === 'running' && !state.replay && <button type="button" className="button primary" onClick={onTest}><GitCompareArrows size={17} aria-hidden="true" />Comparer les options</button>}
         {comparison && status !== 'paused' && <a className="comparison-link" href="#comparaison">Voir le comparatif</a>}
       </div>
     </section>
@@ -312,9 +377,10 @@ function Dashboard() {
   const voiceLabel = !voice.supported ? 'Voix indisponible' : voice.enabled ? 'Couper le son' : 'Activer la voix';
 
   function sendSimulationCommand(command: SessionCommand) {
-    if (command.type === 'pause' || command.type === 'stop') voice.interrupt?.();
-    if (command.type === 'exercise' || command.type === 'stop') {
-      window.scrollTo(0, 0);
+    const changesView = ['open-replay', 'exercise', 'stop', 'seek-replay', 'play-decision', 'rewind-decision'].includes(command.type);
+    if (command.type === 'pause' || changesView) voice.interrupt?.();
+    if (changesView) {
+      if (command.type !== 'play-decision') window.scrollTo(0, 0);
       setChatOpen(false);
       setChatPrompt(undefined);
     }
@@ -364,6 +430,8 @@ function Dashboard() {
               <span><Activity size={15} aria-hidden="true" /> Simulation sur données synthétiques</span>
             </div>
             <SimulationControls state={state} disabled={!connected || busy} send={sendSimulationCommand} onSetup={() => setReviewRun(undefined)} />
+            {state.replay && <ReplayControls key={`replay-${state.run}`} state={{ ...state, replay: state.replay }}
+              disabled={!connected || busy || state.status === 'stopped'} send={sendSimulationCommand} />}
             <SituationBrief state={state} onAsk={() => openChat('Fais le point avec l’équipe')} onTest={() => sendSimulationCommand({ type: 'pause' })} />
             {state.status === 'paused' && comparison}
             <div className="workspace">
@@ -376,7 +444,8 @@ function Dashboard() {
             {state.status !== 'paused' && comparison}
             <TeamPanel state={state} onOpenChat={() => openChat()} />
             <AlertsPanel alerts={state.alerts} baselineHour={state.baselineHour} />
-            <AvatarChat avatar={state.avatar} voiceExpression={voice.expression} baselineHour={state.baselineHour} run={state.run} connected={connected}
+            <AvatarChat avatar={state.replay ? { ...state.avatar, messages: state.avatar.messages.filter(message => message.run === state.run) } : state.avatar}
+              voiceExpression={voice.expression} baselineHour={state.baselineHour} run={state.run} connected={connected}
               open={chatOpen} prompt={chatPrompt} onOpenChange={setChatOpen} />
           </>
         ) : <p className="loading" role="status">Chargement du tableau de bord…</p>}
