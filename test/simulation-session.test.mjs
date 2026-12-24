@@ -229,17 +229,25 @@ test('la relecture retrouve la même situation et les essais partagent les même
 
   const transfer = choose(checkpoint, 'variant');
   assert.deepEqual(transfer.snapshot, checkpoint.snapshot);
+  assert.deepEqual(transfer.replayComparison.reference.snapshot, checkpoint.snapshot);
+  assert.equal(transfer.replayComparison.transfersAtStart, checkpoint.snapshot.metrics.transfers);
   assert.equal(transfer.nextTransferMinute, 67);
   assert.equal(session.dispatch({ type: 'rewind-decision', run: checkpoint.run }), undefined);
   const afterTransfer = session.dispatch({ type: 'step-replay', run: transfer.run });
   assert.equal(afterTransfer.snapshot.beds.available, 2);
   assert.equal(afterTransfer.snapshot.workflow.hospital.available, 1);
+  assert.equal(afterTransfer.replayComparison.reference.snapshot.minute, afterTransfer.snapshot.minute);
+  assert.equal(afterTransfer.replayComparison.reference.snapshot.beds.available, 1);
+  assert.equal(afterTransfer.replayComparison.reference.snapshot.metrics.transfers, transfer.replayComparison.transfersAtStart);
   assert.deepEqual(afterTransfer.activity[0], { type: 'transfer', minute: 67, patientId: 'P8', bedId: 7 });
   session.dispatch({ type: 'resume' });
   realMs += 20_000;
   const arrivalEvents = state => state.activity.filter(event => event.type === 'arrival' && event.minute > 66);
-  const transferArrivals = arrivalEvents(session.read());
+  const parallel = session.read();
+  const transferArrivals = arrivalEvents(parallel);
   assert.ok(transferArrivals.length > 0);
+  assert.deepEqual(arrivalEvents(parallel.replayComparison.reference), transferArrivals);
+  assert.equal(parallel.replayComparison.reference.snapshot.minute, parallel.snapshot.minute);
 
   const rewind = session.dispatch({ type: 'rewind-decision', run: transfer.run });
   assert.equal(rewind.status, 'paused');
@@ -247,6 +255,7 @@ test('la relecture retrouve la même situation et les essais partagent les même
   assert.deepEqual(rewind.snapshot, checkpoint.snapshot);
   assert.deepEqual(rewind.activity, checkpoint.activity);
   assert.deepEqual(rewind.alerts, checkpoint.alerts);
+  assert.equal(rewind.replayComparison, undefined);
 
   const reinforcement = choose(rewind, 'reinforcement');
   const afterReinforcement = session.dispatch({ type: 'step-replay', run: reinforcement.run });
@@ -261,6 +270,7 @@ test('la relecture retrouve la même situation et les essais partagent les même
   realMs += 120_000;
   const finished = session.read();
   assert.equal(finished.snapshot.minute, 126);
+  assert.equal(finished.replayComparison.reference.snapshot.minute, 126);
   assert.equal(finished.status, 'paused');
   assert.equal(finished.capacity.doctors, 6);
   assert.equal(session.dispatch({ type: 'resume' }), undefined);

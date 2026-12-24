@@ -107,6 +107,10 @@ export interface SessionState {
       doctorReinforcement?: DoctorReinforcement;
     };
   };
+  replayComparison?: {
+    reference: { snapshot: SimulationSnapshot; activity: PatientEvent[] };
+    transfersAtStart: number;
+  };
 }
 
 export type AvatarExpression = 'accueil' | 'calme' | 'observation' | 'parole' | 'vigilance' | 'saturation';

@@ -16,19 +16,24 @@ const forecastRefreshMinutes = 5;
 const alertHistoryLimit = 50;
 const activityHistoryLimit = 36;
 
-interface Run {
+interface SimulationTrack {
+  engine: Simulation;
+  snapshot: SimulationSnapshot;
+  alerts: OccupancyAlert[];
+  activity: PatientEvent[];
+}
+
+interface Run extends SimulationTrack {
   id: number;
   parameters: ServiceParameters;
   status: SessionStatus;
-  engine: Simulation;
-  snapshot: SimulationSnapshot;
   elapsedMs: number;
-  alerts: OccupancyAlert[];
-  activity: PatientEvent[];
   comparison: ComparisonState | null;
   forecast?: OccupancyForecast;
   replay?: NonNullable<SessionState['replay']>;
   checkpointMs?: number;
+  reference?: SimulationTrack;
+  transfersAtStart?: number;
 }
 
 function demoArrivalInterval(minute: number): ArrivalInterval {
@@ -57,11 +62,14 @@ function createEngine({ beds, doctors, transferInterval }: ServiceParameters,
   });
 }
 
+function createTrack(engine: Simulation): SimulationTrack {
+  return { engine, snapshot: engine.getSnapshot(), alerts: [], activity: [] };
+}
+
 function createRun(id: number, parameters: ServiceParameters, replay?: Run['replay']): Run {
-  const engine = createEngine(parameters, { ...replay?.branch, detailed: !!replay });
   return {
-    id, parameters: { ...parameters }, engine, snapshot: engine.getSnapshot(), status: 'ready', elapsedMs: 0,
-    alerts: [], activity: [], comparison: null, replay,
+    ...createTrack(createEngine(parameters, { ...replay?.branch, detailed: !!replay })),
+    id, parameters: { ...parameters }, status: 'ready', elapsedMs: 0, comparison: null, replay,
   };
 }
 
@@ -206,15 +214,20 @@ function compareFutures(parameters: ServiceParameters, startMinute: number, endM
   } };
 }
 
-function advanceEngine(run: Run, minute: number) {
-  const { snapshot, events } = run.engine.advanceTo(minute);
-  run.snapshot = snapshot;
+function advanceEngine(track: SimulationTrack, minute: number) {
+  const { snapshot, events } = track.engine.advanceTo(minute);
+  track.snapshot = snapshot;
   for (const event of events) {
-    if (event.type === 'occupancy-alert') run.alerts.unshift(event);
-    else run.activity.unshift(event);
+    if (event.type === 'occupancy-alert') track.alerts.unshift(event);
+    else track.activity.unshift(event);
   }
-  run.alerts.length = Math.min(run.alerts.length, alertHistoryLimit);
-  run.activity.length = Math.min(run.activity.length, activityHistoryLimit);
+  track.alerts.length = Math.min(track.alerts.length, alertHistoryLimit);
+  track.activity.length = Math.min(track.activity.length, activityHistoryLimit);
+}
+
+function advanceTracks(run: Run, minute: number) {
+  advanceEngine(run, minute);
+  if (run.reference) advanceEngine(run.reference, minute);
 }
 
 function advanceRun(run: Run, simulatedMs: number) {
@@ -223,7 +236,7 @@ function advanceRun(run: Run, simulatedMs: number) {
   run.elapsedMs = Math.min(run.elapsedMs + simulatedMs, limit);
   const target = Math.floor(run.elapsedMs / 60_000);
 
-  if (target > run.snapshot.minute) advanceEngine(run, target);
+  if (target > run.snapshot.minute) advanceTracks(run, target);
   if (run.elapsedMs === limit) run.status = 'paused';
 }
 
@@ -241,7 +254,7 @@ export function createSession(now = () => performance.now()) {
   }
 
   function state(): SessionState {
-    const { id, status, elapsedMs, snapshot, alerts, activity, comparison } = run;
+    const { id, status, elapsedMs, snapshot, alerts, activity, comparison, reference, transfersAtStart } = run;
     const { beds, doctors, transferInterval } = run.parameters;
     const { extraTransferMinute, doctorReinforcement } = run.replay?.branch ?? {};
     const reinforcementActive = doctorReinforcement && snapshot.minute >= doctorReinforcement.startMinute
@@ -255,6 +268,10 @@ export function createSession(now = () => performance.now()) {
       nextTransferMinute: extraTransferMinute !== undefined && extraTransferMinute > snapshot.minute
         ? Math.min(extraTransferMinute, regularTransfer) : regularTransfer,
       ...(run.replay && { replay: run.replay }),
+      ...(reference && transfersAtStart !== undefined && { replayComparison: {
+        reference: { snapshot: reference.snapshot, activity: [...reference.activity] },
+        transfersAtStart,
+      } }),
     };
   }
 
@@ -285,7 +302,7 @@ export function createSession(now = () => performance.now()) {
         case 'step-replay':
           if (!run.replay || run.status !== 'paused' || command.run !== run.id || run.snapshot.minute >= run.replay.endMinute) return;
           run.elapsedMs = (run.snapshot.minute + 1) * 60_000;
-          advanceEngine(run, run.snapshot.minute + 1);
+          advanceTracks(run, run.snapshot.minute + 1);
           break;
         case 'play-decision': {
           if (!run.replay || run.replay.branch || run.status !== 'paused' || command.run !== run.id
@@ -301,7 +318,11 @@ export function createSession(now = () => performance.now()) {
               : undefined,
           };
           if (branch.extraTransferMinute !== undefined && branch.extraTransferMinute > endMinute) return;
+          // Keep the unmodified engine at the checkpoint, including triage, results and hospital occupancy.
+          const reference = run;
           replayAt(checkpointMs, { endMinute, branch });
+          run.reference = reference;
+          run.transfersAtStart = reference.snapshot.metrics.transfers;
           run.checkpointMs = checkpointMs;
           break;
         }

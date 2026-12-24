@@ -345,6 +345,31 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .replay-progress { width: 100%; }
 .replay-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .replay-actions > span { color: var(--accent); font-size: .83rem; }
+.replay-comparison { display: grid; gap: 12px; }
+.replay-differences p { margin: 5px 0 10px; color: var(--muted); font-size: .82rem; line-height: 1.4; }
+.replay-differences table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+.replay-differences th, .replay-differences td { padding: 8px; border-bottom: 1px solid var(--line); text-align: right; }
+.replay-differences th:first-child { text-align: left; }
+.replay-differences tbody th { font-weight: 500; }
+.replay-differences td { font: 650 .85rem var(--mono); white-space: nowrap; }
+.replay-differences td[data-changed] { color: var(--accent); background: #19333e; }
+.replay-map-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.replay-maps { display: grid; gap: 12px; align-items: start; }
+.replay-maps .spatial-panel { scroll-margin-top: 12px; }
+.bed-box[data-difference] .box-number { border-bottom: 2px dashed #e2d2ff; }
+.map-legend .mark-difference { background: transparent; border: 1px dashed #e2d2ff; }
+.workspace-branches { display: block; }
+.workspace-branches .operational-sidebar { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); align-items: start; }
+@media (min-width: 1080px) {
+  .replay-map-links { display: none; }
+  .replay-maps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .replay-maps .floor { grid-template-columns: minmax(100px, 1fr) minmax(0, 3fr) minmax(100px, 1fr); gap: 0 6px; padding-inline: 8px; }
+  .replay-maps .bed-box { flex-basis: 48px; min-width: 48px; }
+}
+@media (max-width: 420px) {
+  .replay-differences th, .replay-differences td { padding: 6px 4px; }
+  .replay-differences table { font-size: .77rem; }
+}
 .decision-panel h2, .outcome h3 { font-size: clamp(1.05rem, 1.65vw, 1.4rem); letter-spacing: -.025em; }
 .decision-panel label { display: flex; gap: 10px; align-items: center; font-size: .83rem; color: #c8dcea; }
 .decision-panel select { border: 1px solid #52758a; border-radius: 6px; background: #1a3043; color: var(--ink); padding: 7px; }

@@ -33,6 +33,8 @@ Le plan est schématique. Chaque box affiche un lit attribué par le moteur. Un 
 
 Les essais repartent du même état et utilisent les mêmes arrivées. Chaque essai s’arrête après une heure simulée ou à la fin de la journée si elle intervient avant.
 
+Pendant un essai, le plan de la référence et celui de l’essai avancent à la même heure. Le tableau affiche l’écart entre les deux sur les files, les lits occupés et les transferts depuis la décision. Le numéro d’un lit est souligné en pointillés si son occupant ou l’état de son occupant diffère entre les deux plans. Sur mobile, les liens d’accès permettent de passer d’un plan à l’autre.
+
 La journée synthétique comprend un tri infirmier avant la consultation. Certains patients gardent leur lit pendant l’attente des résultats, puis un médecin les examine avant de décider de la suite. Les effectifs changent à **08:00**, **14:00** et **22:00**. Les prises en charge entamées continuent pendant la relève. L’hospitalisation dispose d’un ensemble de quatre places, occupées jusqu’à des sorties simulées. Les durées, effectifs et capacités sont des hypothèses de démonstration.
 
 ## Tester la comparaison

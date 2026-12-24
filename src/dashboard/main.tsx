@@ -8,6 +8,7 @@ import { decisionLabels, demoServiceParameters, exercises, serviceParameterMaxim
 import { AvatarChat } from './avatar-chat.tsx';
 import { formatTime } from '../simulation-time.ts';
 import { ScenarioComparison } from './scenario-comparison.tsx';
+import { ReplayComparison } from './replay-comparison.tsx';
 import { ActivityTimeline, ServiceMap } from './service-map.tsx';
 import { useAvatarVoice } from './use-avatar-voice.ts';
 import './styles.css';
@@ -450,8 +451,9 @@ function Dashboard() {
               disabled={!connected || busy || state.status === 'stopped'} send={sendSimulationCommand} />}
             <SituationBrief state={state} onAsk={() => openChat('Fais le point avec l’équipe')} onTest={() => sendSimulationCommand({ type: 'pause' })} />
             {state.status === 'paused' && comparison}
-            <div className="workspace">
-              <ServiceMap key={state.run} state={state} />
+            {state.replayComparison && <ReplayComparison key={`plans-${state.run}`} state={state} comparison={state.replayComparison} />}
+            <div className={`workspace${state.replayComparison ? ' workspace-branches' : ''}`}>
+              {!state.replayComparison && <ServiceMap key={state.run} state={state} />}
               <aside className="operational-sidebar" aria-label="Suivi du service">
                 <Situation state={state} />
                 <ActivityTimeline state={state} />

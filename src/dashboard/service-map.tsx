@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDownRight, ArrowRight, ArrowUpRight, BedSingle, DoorOpen, Footprints, Hospital, Map as MapIcon, UserRound } from 'lucide-react';
 import type { BedPosition, PatientPosition, Severity } from '../simulation.ts';
 import { patientEventLabels as eventLabels, type PatientEvent, type SessionState } from '../simulation-protocol.ts';
@@ -7,6 +7,7 @@ import { formatTime } from '../simulation-time.ts';
 const severityLabels: Record<Severity, string> = { critical: 'Critique', urgent: 'Urgent', standard: 'Standard' };
 
 type Selection = { kind: 'bed'; id: number } | { kind: 'patient'; id: string };
+type MapState = Pick<SessionState, 'snapshot' | 'activity' | 'baselineHour'> & { capacity: Pick<SessionState['capacity'], 'beds'> };
 
 function bedLabel(id: number) {
   return `Lit ${String(id).padStart(2, '0')}`;
@@ -32,12 +33,16 @@ function mapPoint(element: HTMLElement, map: HTMLElement) {
   return point;
 }
 
-function BedBox({ bed, selected, onSelect }: { bed: BedPosition; selected: boolean; onSelect: () => void }) {
+function BedBox({ bed, selected, inspectionId, differs, onSelect }: {
+  bed: BedPosition; selected: boolean; inspectionId: string; differs: boolean; onSelect: () => void;
+}) {
   const { occupant } = bed;
   const label = occupant?.phase === 'boarding' ? 'Attente transfert'
     : occupant?.phase === 'consultation' ? 'Consultation' : occupant ? phaseLabels[occupant.phase] : 'Disponible';
   return (
-    <button className={`bed-box box-${occupant?.phase ?? 'free'}`} type="button" aria-pressed={selected} aria-controls="map-inspection"
+    <button className={`bed-box box-${occupant?.phase ?? 'free'}`} type="button" aria-pressed={selected} aria-controls={inspectionId}
+      data-difference={differs || undefined}
+      aria-description={differs ? 'Ce lit diffère entre les deux plans.' : undefined}
       aria-label={`${bedLabel(bed.id)}, ${label}${occupant ? `, patient ${occupant.id}` : ''}`} onClick={onSelect}>
       <span className="box-number">{bedLabel(bed.id)}</span>
       <span className="box-equipment" aria-hidden="true"><span className="bed-drawing"><i /><b /></span><span className="bedside-monitor" /></span>
@@ -61,7 +66,7 @@ function Exit({ title, Icon, event, baselineHour, places }: {
   );
 }
 
-function SelectionDetails({ state, selection }: { state: SessionState; selection: Selection | null }) {
+function SelectionDetails({ state, selection }: { state: MapState; selection: Selection | null }) {
   if (!selection) return <p>Sélectionne un lit ou un patient pour suivre son état.</p>;
   const { positions, workflow } = state.snapshot;
   const bed = positions.beds.find(item => selection.kind === 'bed' ? item.id === selection.id : item.occupant?.id === selection.id);
@@ -84,7 +89,15 @@ function SelectionDetails({ state, selection }: { state: SessionState; selection
   return <p><strong>{label}</strong><span>{detail}</span></p>;
 }
 
-export function ServiceMap({ state }: { state: SessionState }) {
+export function ServiceMap({ state, title = 'Plan du service', id, changedBeds }: {
+  state: MapState; title?: string; id?: string; changedBeds?: ReadonlySet<number>;
+}) {
+  const identifier = useId();
+  const titleId = `${identifier}-title`;
+  const inspectionId = `${identifier}-inspection`;
+  const waitingId = `${identifier}-waiting`;
+  const triageId = `${identifier}-triage`;
+  const differenceId = `${identifier}-difference`;
   const { positions, minute, workflow } = state.snapshot;
   const [selection, setSelection] = useState<Selection | null>(null);
   const mapRef = useRef<HTMLDivElement>(null);
@@ -142,6 +155,7 @@ export function ServiceMap({ state }: { state: SessionState }) {
 
   function renderBeds(beds: BedPosition[]) {
     return beds.map(bed => <BedBox key={bed.id} bed={bed} selected={selectedBed?.id === bed.id}
+      inspectionId={inspectionId} differs={changedBeds?.has(bed.id) ?? false}
       onSelect={() => select({ kind: 'bed', id: bed.id })} />);
   }
 
@@ -155,7 +169,7 @@ export function ServiceMap({ state }: { state: SessionState }) {
         className={`waiting-patient${zone === 'waiting' ? ` patient-${patient.severity}` : ''}`}
         aria-label={zone === 'waiting' ? markerLabel(patient) : `Patient ${patient.id}`}
         aria-pressed={selection?.kind === 'patient' && selection.id === patient.id}
-        aria-controls="map-inspection" onClick={() => select({ kind: 'patient', id: patient.id })}>
+        aria-controls={inspectionId} onClick={() => select({ kind: 'patient', id: patient.id })}>
         <UserRound size={13} aria-hidden="true" />{patient.id}
       </button>)}
       {patients.length > 8 && <span className="waiting-overflow">+{patients.length - 8}</span>}
@@ -163,25 +177,25 @@ export function ServiceMap({ state }: { state: SessionState }) {
   }
 
   return (
-    <section className="spatial-panel" aria-labelledby="map-title">
+    <section className="spatial-panel" id={id} aria-labelledby={titleId} aria-describedby={changedBeds?.size ? differenceId : undefined}>
       <header className="spatial-heading">
-        <h2 id="map-title"><MapIcon size={19} aria-hidden="true" /> Plan du service</h2>
+        <h2 id={titleId}><MapIcon size={19} aria-hidden="true" /> {title}</h2>
         {onAlert ? <span className={`map-alert ${full ? 'danger' : 'warning'}`}><i />{full ? 'Saturation des lits' : 'Occupation ≥ 75 %'}</span>
           : <span>Vue schématique</span>}
       </header>
-      <div className={`map-inspection${selection ? ' is-selected' : ''}`} id="map-inspection" role="status">
+      <div className={`map-inspection${selection ? ' is-selected' : ''}`} id={inspectionId} role="status">
         <BedSingle size={17} aria-hidden="true" />
         <SelectionDetails state={state} selection={selection} />
       </div>
       <div className="floor" ref={mapRef}>
         <div className="map-entrance" ref={entranceRef}><ArrowDownRight size={17} aria-hidden="true" /> {workflow ? 'Entrée' : 'Entrée et tri'}</div>
-        <section className="map-waiting" aria-labelledby="waiting-room">
-          {workflow && <section className="map-triage" aria-labelledby="triage-room">
-            <div className="room-heading"><h3 id="triage-room">Tri infirmier</h3></div>
+        <section className="map-waiting" aria-labelledby={waitingId}>
+          {workflow && <section className="map-triage" aria-labelledby={triageId}>
+            <div className="room-heading"><h3 id={triageId}>Tri infirmier</h3></div>
             <p>{workflow.inTriage.length} en cours · {workflow.awaitingTriage.length} en attente</p>
             {patientMarkers([...workflow.inTriage, ...workflow.awaitingTriage], 'triage')}
           </section>}
-          <div className="room-heading"><h3 id="waiting-room">Salle d’attente</h3><span>{positions.waiting.length}</span></div>
+          <div className="room-heading"><h3 id={waitingId}>Salle d’attente</h3><span>{positions.waiting.length}</span></div>
           {positions.waiting.length ? patientMarkers(positions.waiting, 'waiting') : <p>Aucun patient</p>}
           <div className="waiting-benches" aria-hidden="true"><i /><i /></div>
         </section>
@@ -201,6 +215,7 @@ export function ServiceMap({ state }: { state: SessionState }) {
           <li><i className="mark-free" />Disponible</li><li><i className="mark-consultation" />En consultation</li>
           {workflow && <li><i className="mark-results" />Attente des résultats ou de leur lecture</li>}
           <li><i className="mark-boarding" />En attente de transfert</li>
+          {!!changedBeds?.size && <li id={differenceId}><i className="mark-difference" />Lit différent entre les deux plans</li>}
         </ul>
       </div>
     </section>
