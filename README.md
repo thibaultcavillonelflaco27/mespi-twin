@@ -86,11 +86,7 @@ Pour lancer les parcours automatisés dans Chromium, installe le navigateur une 
 
 ## Démonstration de soutenance
 
-1. Ouvrir le cas de **08:12**. Demander au jury quelle ressource manque et lui laisser choisir une action. Observer aussi le temps attendu pour un transfert.
-2. Cliquer sur **Arrêter**, puis ouvrir **09:06**. Comparer les effets du transfert après 1 et 30 minutes en conservant la même situation de départ.
-3. Essayer **12:31**. Expliquer comment la file peut diminuer alors que tous les lits restent occupés. Demander à la mascotte « Pourquoi P47 attend-il ? ».
-
-Ces exercices utilisent des patients synthétiques. Les scénarios partagent l’historique, y compris les durées et issues simulées des consultations commencées. L’utilité pour des professionnels reste à évaluer avec eux.
+Rejouer la journée synthétique, montrer à **09:06** deux plans synchronisés pour une demande de transfert à **09:07**, puis revenir à **09:06** pour essayer un renfort. Terminer par le rapport de validation sur 24 heures. Les commandes et les résultats attendus figurent dans la [checklist de recette pour la soutenance](docs/plan-de-developpement.md#checklist-de-recette-pour-la-soutenance).
 
 ## Documentation
 
